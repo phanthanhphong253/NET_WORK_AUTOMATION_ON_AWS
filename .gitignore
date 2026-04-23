@@ -1,0 +1,18 @@
+# 1. Loại bỏ các thư mục cài đặt của Terraform
+.terraform/
+
+# 2. Loại bỏ các file trạng thái (State) 
+# Lưu ý: Nếu bạn chưa dùng S3 Backend, mất file này là mất quyền quản lý hạ tầng
+*.tfstate
+*.tfstate.backup
+
+# 3. Loại bỏ file chứa giá trị biến thực tế (Nơi bạn ghi Access Key hoặc IP riêng)
+*.tfvars
+terraform.tfvars
+
+# 4. Loại bỏ các file chìa khóa bảo mật
+*.pem
+*.ppk
+
+# 5. Loại bỏ file log
+*.log
