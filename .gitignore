@@ -19,3 +19,8 @@ terraform.tfvars
 
 # 6. Loại bỏ tài liệu lập kế hoạch nội bộ
 .planning/
+
+# 7. Loại bỏ hình ảnh và file thuyết trình cá nhân
+HìnhCap/
+*.pptx
+proposal_instructions.txt
