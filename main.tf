@@ -1,3 +1,19 @@
+# ============================================================
+# Cấu hình Remote Backend (S3 + DynamoDB)
+# Terraform sẽ lưu state file lên S3 thay vì máy cục bộ.
+# QUAN TRỌNG: Chỉ bỏ comment khối này SAU KHI đã chạy
+#             terraform apply từ backend-setup.tf thành công.
+# ============================================================
+# terraform {
+#   backend "s3" {
+#     bucket         = "terraform-state-phong-phan"
+#     key            = "network-automation/terraform.tfstate"
+#     region         = "ap-southeast-1"
+#     dynamodb_table = "terraform-lock-phong-phan"
+#     encrypt        = true
+#   }
+# }
+
 # 1. Khai báo Nhà cung cấp (Provider)
 # Đây là bước kết nối máy tính của bạn với AWS Singapore
 provider "aws" {
@@ -32,6 +48,18 @@ resource "aws_subnet" "public_subnet_1" {
   }
 }
 
+# 4. Tạo Subnet riêng tư (Private Subnet)
+resource "aws_subnet" "private_subnet_1" {
+  vpc_id                  = aws_vpc.main_network.id
+  cidr_block              = "10.0.2.0/24"           # Dải IP riêng tư
+  map_public_ip_on_launch = false                   # KHÔNG cấp IP công cộng
+  availability_zone       = "ap-southeast-1a"       # Cùng Zone với Public
+
+  tags = {
+    Name = "${var.vpc_name}-private-subnet"         
+  }
+}
+
 #--------------------------------------------------------------------------------------------------------
 
 # 1. Tạo Internet Gateway (Cổng kết nối Internet)
@@ -61,6 +89,48 @@ resource "aws_route_table" "public_rt" {
 resource "aws_route_table_association" "public_assoc" {
   subnet_id      = aws_subnet.public_subnet_1.id
   route_table_id = aws_route_table.public_rt.id
+}
+
+# 4. Tạo Elastic IP cho NAT Gateway
+resource "aws_eip" "nat_eip" {
+  domain = "vpc"
+  
+  tags = {
+    Name = "${var.vpc_name}-nat-eip"
+  }
+}
+
+# 5. Tạo NAT Gateway tại Public Subnet
+resource "aws_nat_gateway" "main_nat" {
+  allocation_id = aws_eip.nat_eip.id
+  subnet_id     = aws_subnet.public_subnet_1.id # Bắt buộc nằm ở mạng công cộng
+
+  tags = {
+    Name = "${var.vpc_name}-nat-gateway"
+  }
+  
+  # Đảm bảo IGW được tạo trước NAT Gateway
+  depends_on = [aws_internet_gateway.main_igw]
+}
+
+# 6. Tạo Route Table cho mạng riêng tư
+resource "aws_route_table" "private_rt" {
+  vpc_id = aws_vpc.main_network.id
+
+  route {
+    cidr_block     = "0.0.0.0/0"
+    nat_gateway_id = aws_nat_gateway.main_nat.id # Trỏ đi internet qua NAT
+  }
+
+  tags = {
+    Name = "${var.vpc_name}-private-rt"
+  }
+}
+
+# 7. Liên kết Private Route Table với Private Subnet
+resource "aws_route_table_association" "private_assoc" {
+  subnet_id      = aws_subnet.private_subnet_1.id
+  route_table_id = aws_route_table.private_rt.id
 }
 
 #--------------------------------------------------------------------------------------------------------
@@ -101,6 +171,33 @@ resource "aws_security_group" "web_sg" {
   }
 }
 
+# Tạo Security Group cho App Server (Trong vùng an toàn)
+resource "aws_security_group" "app_sg" {
+  name        = "app-server-sg"
+  description = "Cho phep SSH tu Web Server SG"
+  vpc_id      = aws_vpc.main_network.id
+
+  # 1. Chỉ cho phép SSH TỪ CHÍNH máy chủ Web
+  ingress {
+    from_port       = 22
+    to_port         = 22
+    protocol        = "tcp"
+    security_groups = [aws_security_group.web_sg.id] # Rất quan trọng!
+  }
+
+  # 2. Định tuyến ra ngoài tải dữ liệu băng NAT Gateway
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = {
+    Name = "${var.vpc_name}-app-sg"
+  }
+}
+
 #--------------------------------------------------------------------------------------------------------
 
 # 1. Tìm ID của Image (AMI) mới nhất của Amazon Linux 2023
@@ -138,6 +235,23 @@ resource "aws_instance" "web_server" {
 
   tags = {
     Name        = "${var.vpc_name}-web-server"
+    Environment = var.environment
+  }
+}
+
+# Khởi tạo máy chủ EC2 App Instance (Nằm trong vùng Private)
+resource "aws_instance" "app_server" {
+  ami           = data.aws_ami.amazon_linux_2023.id
+  instance_type = "t3.micro"
+
+  # Đặt vào trong Private Subnet
+  subnet_id              = aws_subnet.private_subnet_1.id
+  vpc_security_group_ids = [aws_security_group.app_sg.id]
+  
+  key_name = "automation-key"
+
+  tags = {
+    Name        = "${var.vpc_name}-app-server"
     Environment = var.environment
   }
 }

@@ -1,0 +1,182 @@
+# ============================================================
+# CI/CD Pipeline cho Terraform - Network Automation AWS
+# 
+# CI (Kiểm tra tự động): Chạy khi có Push hoặc Pull Request vào nhánh main
+#   - terraform fmt    : Kiểm tra định dạng code
+#   - terraform validate: Kiểm tra cú pháp
+#   - terraform plan   : Xem trước thay đổi và post vào comment PR
+#
+# CD (Triển khai tự động): Chỉ chạy khi merge vào nhánh main
+#   - terraform apply  : Áp dụng thay đổi lên AWS
+#
+# Xác thực AWS: Sử dụng OIDC - Không lưu Access Key trong Secrets
+# ============================================================
+
+name: "Terraform CI/CD"
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+# Ngăn chặn nhiều workflow chạy đồng thời trên cùng nhánh
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ===========================================================
+  # JOB 1: CI - Kiểm tra và Lập kế hoạch (Chạy trên cả PR và Push)
+  # ===========================================================
+  terraform-ci:
+    name: "CI - Validate & Plan"
+    runs-on: ubuntu-latest
+    
+    # Cấp quyền cần thiết cho OIDC
+    permissions:
+      id-token: write   # Cần thiết để lấy JWT token từ GitHub OIDC
+      contents: read    # Cần thiết để checkout code
+      pull-requests: write  # Cần thiết để post comment vào PR
+
+    steps:
+      # ---------------------------------------------------
+      # Bước 1: Tải code về runner
+      # ---------------------------------------------------
+      - name: "📥 Checkout Code"
+        uses: actions/checkout@v4
+
+      # ---------------------------------------------------
+      # Bước 2: Xác thực với AWS qua OIDC (Không dùng Access Key)
+      # ---------------------------------------------------
+      - name: "🔐 Configure AWS Credentials via OIDC"
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-southeast-1
+
+      # ---------------------------------------------------
+      # Bước 3: Cài đặt Terraform CLI
+      # ---------------------------------------------------
+      - name: "🔧 Setup Terraform"
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.9"
+
+      # ---------------------------------------------------
+      # Bước 4: Khởi tạo Terraform (kết nối tới S3 backend)
+      # ---------------------------------------------------
+      - name: "🚀 Terraform Init"
+        id: init
+        run: terraform init
+
+      # ---------------------------------------------------
+      # Bước 5: Kiểm tra định dạng code
+      # ---------------------------------------------------
+      - name: "🎨 Terraform Format Check"
+        id: fmt
+        run: terraform fmt -check -recursive
+        continue-on-error: true
+
+      # ---------------------------------------------------
+      # Bước 6: Kiểm tra cú pháp cấu hình
+      # ---------------------------------------------------
+      - name: "✅ Terraform Validate"
+        id: validate
+        run: terraform validate -no-color
+
+      # ---------------------------------------------------
+      # Bước 7: Tạo kế hoạch triển khai
+      # ---------------------------------------------------
+      - name: "📋 Terraform Plan"
+        id: plan
+        run: terraform plan -no-color -out=tfplan
+        continue-on-error: true
+
+      # ---------------------------------------------------
+      # Bước 8: Post kết quả Plan vào comment của Pull Request
+      # ---------------------------------------------------
+      - name: "💬 Post Plan to PR Comment"
+        uses: actions/github-script@v7
+        if: github.event_name == 'pull_request'
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const botComment = comments.find(comment => {
+              return comment.user.type === 'Bot' && comment.body.includes('Terraform Plan Results')
+            });
+
+            const output = `## 🏗️ Terraform Plan Results
+
+            #### 🎨 Format: \`${{ steps.fmt.outcome }}\`
+            #### ✅ Validate: \`${{ steps.validate.outcome }}\`
+            #### 📋 Plan: \`${{ steps.plan.outcome }}\`
+
+            <details><summary>📄 Xem chi tiết Plan</summary>
+
+            \`\`\`terraform
+            ${{ steps.plan.outputs.stdout }}
+            \`\`\`
+            </details>
+
+            > *Workflow: ${{ github.workflow }}, Trigger: ${{ github.actor }}*`;
+
+            if (botComment) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: botComment.id,
+                body: output
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body: output
+              });
+            }
+
+  # ===========================================================
+  # JOB 2: CD - Triển khai (CHỈ chạy khi merge vào main)
+  # ===========================================================
+  terraform-apply:
+    name: "CD - Apply to AWS"
+    runs-on: ubuntu-latest
+    needs: terraform-ci      # Chỉ chạy sau khi CI thành công
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    environment:
+      name: production       # Yêu cầu approval từ Environment Protection Rules
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: "📥 Checkout Code"
+        uses: actions/checkout@v4
+
+      - name: "🔐 Configure AWS Credentials via OIDC"
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-southeast-1
+
+      - name: "🔧 Setup Terraform"
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.9"
+
+      - name: "🚀 Terraform Init"
+        run: terraform init
+
+      - name: "⚡ Terraform Apply"
+        run: terraform apply -auto-approve -no-color
