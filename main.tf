@@ -6,10 +6,10 @@
 # ============================================================
 # terraform {
 #   backend "s3" {
-#     bucket         = "terraform-state-phong-phan"
+#     bucket         = "terraform-state-network-automation"
 #     key            = "network-automation/terraform.tfstate"
 #     region         = "ap-southeast-1"
-#     dynamodb_table = "terraform-lock-phong-phan"
+#     dynamodb_table = "terraform-lock-network-automation"
 #     encrypt        = true
 #   }
 # }
