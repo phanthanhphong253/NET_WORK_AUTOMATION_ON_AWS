@@ -1,6 +1,6 @@
 # 1. Biến định nghĩa vùng triển khai (Region)
 variable "aws_region" {
-  description = "Vùng của AWS nơi hạ tầng sẽ được triển khai (ví dụ: Singapore)"
+  description = "Vùng của AWS nơi hạ tầng sẽ được triển khai "
   type        = string
   default     = "ap-southeast-1"
 }
@@ -19,7 +19,7 @@ variable "vpc_name" {
   default     = "My-Automation-Network"
 }
 
-# 4. Biến định nghĩa môi trường (Dùng để quản lý sau này)
+# 4. Biến định nghĩa môi trường 
 variable "environment" {
   description = "Môi trường triển khai (Dev, Staging, hoặc Prod)"
   type        = string

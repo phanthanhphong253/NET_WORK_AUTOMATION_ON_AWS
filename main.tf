@@ -4,15 +4,15 @@
 # QUAN TRỌNG: Chỉ bỏ comment khối này SAU KHI đã chạy
 #             terraform apply từ backend-setup.tf thành công.
 # ============================================================
-# terraform {
-#   backend "s3" {
-#     bucket         = "terraform-state-network-automation"
-#     key            = "network-automation/terraform.tfstate"
-#     region         = "ap-southeast-1"
-#     dynamodb_table = "terraform-lock-network-automation"
-#     encrypt        = true
-#   }
-# }
+terraform {
+  backend "s3" {
+    bucket         = "terraform-state-network-automation-dev"
+    key            = "network-automation/terraform.tfstate"
+    region         = "ap-southeast-1"
+    dynamodb_table = "terraform-lock-network-automation-dev"
+    encrypt        = true
+  }
+}
 
 # 1. Khai báo Nhà cung cấp (Provider)
 # Đây là bước kết nối máy tính của bạn với AWS Singapore

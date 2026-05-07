@@ -22,3 +22,8 @@ output "web_public_ip" {
   description = "Địa chỉ IP công cộng của máy chủ Web"
   value       = aws_instance.web_server.public_ip
 }
+
+output "app_private_ip" {
+  description = "Địa chỉ IP nội bộ của máy chủ App (Chỉ truy cập được từ Web Server)"
+  value       = aws_instance.app_server.private_ip
+}

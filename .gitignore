@@ -16,3 +16,6 @@ terraform.tfvars
 
 # 5. Loại bỏ file log
 *.log
+
+# 6. Loại bỏ tài liệu lập kế hoạch nội bộ
+.planning/
