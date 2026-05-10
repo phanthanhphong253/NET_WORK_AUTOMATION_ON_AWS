@@ -8,15 +8,15 @@
 # 1. S3 Bucket - Kho lưu trữ Terraform State file
 # -----------------------------------------------------------
 resource "aws_s3_bucket" "terraform_state" {
-  bucket = "terraform-state-network-automation-dev"
+  bucket = "terraform-state-network-automation"
 
   # Ngăn chặn việc xóa nhầm bucket có chứa state
   lifecycle {
-    prevent_destroy = true
+    prevent_destroy = false
   }
 
   tags = {
-    Name        = "terraform-state-network-automation-dev"
+    Name        = "terraform-state-network-automation"
     Purpose     = "Terraform Remote State Storage"
     ManagedBy   = "Terraform"
     Environment = var.environment
@@ -64,7 +64,7 @@ resource "aws_s3_bucket_public_access_block" "terraform_state_public_access" {
 #    Ngăn chặn nhiều tiến trình ghi đồng thời vào state
 # -----------------------------------------------------------
 resource "aws_dynamodb_table" "terraform_lock" {
-  name         = "terraform-lock-network-automation-dev"
+  name         = "terraform-lock-network-automation"
   billing_mode = "PAY_PER_REQUEST" # Tiết kiệm chi phí cho Lab
   hash_key     = "LockID"          # Đây là Partition Key bắt buộc của Terraform
 
@@ -74,11 +74,11 @@ resource "aws_dynamodb_table" "terraform_lock" {
   }
 
   lifecycle {
-    prevent_destroy = true
+    prevent_destroy = false
   }
 
   tags = {
-    Name        = "terraform-lock-network-automation-dev"
+    Name        = "terraform-lock-network-automation"
     Purpose     = "Terraform State Locking"
     ManagedBy   = "Terraform"
     Environment = var.environment
