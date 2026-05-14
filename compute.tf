@@ -22,7 +22,7 @@ resource "aws_instance" "web_server" {
 
   subnet_id              = aws_subnet.public_subnet_1.id
   vpc_security_group_ids = [aws_security_group.web_sg.id]
-  
+
   key_name = "automation-key"
 
   # Nâng cấp bảo mật: IMDSv2 (Bắt buộc dùng Token)
@@ -58,7 +58,7 @@ resource "aws_instance" "app_server" {
 
   subnet_id              = aws_subnet.private_subnet_1.id
   vpc_security_group_ids = [aws_security_group.app_sg.id]
-  
+
   key_name = "automation-key"
 
   # Nâng cấp bảo mật: IMDSv2
