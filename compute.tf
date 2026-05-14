@@ -18,22 +18,31 @@ data "aws_ami" "amazon_linux_2023" {
 resource "aws_instance" "web_server" {
   count         = var.enable_instances ? 1 : 0
   ami           = data.aws_ami.amazon_linux_2023.id
-  instance_type = "t3.micro"
+  instance_type = var.web_instance_type
 
   subnet_id              = aws_subnet.public_subnet_1.id
   vpc_security_group_ids = [aws_security_group.web_sg.id]
   
   key_name = "automation-key"
 
-  # User Data: Tự động cài đặt Apache khi khởi động
-  user_data = <<-EOF
-              #!/bin/bash
-              dnf update -y
-              dnf install -y httpd
-              systemctl start httpd
-              systemctl enable httpd
-              echo "<h1>Hello - Automation AWS</h1>" > /var/www/html/index.html
-              EOF
+  # Nâng cấp bảo mật: IMDSv2 (Bắt buộc dùng Token)
+  metadata_options {
+    http_tokens = "required"
+  }
+
+  # Nâng cấp lưu trữ: gp3 (Hiệu năng cao, giá rẻ hơn)
+  root_block_device {
+    volume_type = "gp3"
+    volume_size = 8
+  }
+
+  # User Data: Cài đặt Apache và Dashboard UI
+  user_data = templatefile("${path.module}/templates/user_data.tftpl", {
+    vpc_name    = var.vpc_name
+    environment = var.environment
+  })
+
+  user_data_replace_on_change = true
 
   tags = {
     Name        = "${var.vpc_name}-web-server"
@@ -45,12 +54,17 @@ resource "aws_instance" "web_server" {
 resource "aws_instance" "app_server" {
   count         = var.enable_instances ? 1 : 0
   ami           = data.aws_ami.amazon_linux_2023.id
-  instance_type = "t3.micro"
+  instance_type = var.app_instance_type
 
   subnet_id              = aws_subnet.private_subnet_1.id
   vpc_security_group_ids = [aws_security_group.app_sg.id]
   
   key_name = "automation-key"
+
+  # Nâng cấp bảo mật: IMDSv2
+  metadata_options {
+    http_tokens = "required"
+  }
 
   tags = {
     Name        = "${var.vpc_name}-app-server"
