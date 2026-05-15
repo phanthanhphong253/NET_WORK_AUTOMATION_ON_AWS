@@ -11,638 +11,142 @@ cat << 'EOF' > /var/www/html/index.html
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Enterprise Showcase | ${vpc_name}</title>
-    <meta name="description" content="Enterprise software solutions deployed on AWS infrastructure — ${environment} environment.">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
     <style>
-        :root {
-            --bg-dominant: #0f172a;
-            --bg-secondary: rgba(30, 41, 59, 0.7);
-            --accent: #38bdf8;
-            --text-main: #f8fafc;
-            --text-muted: #94a3b8;
-            --border-glass: 1px solid rgba(255, 255, 255, 0.1);
-            --sidebar-width: 260px;
-            --transition-speed: 0.3s;
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: 'Inter', sans-serif;
-        }
-
-        body {
-            background-color: var(--bg-dominant);
-            color: var(--text-main);
-            min-height: 100vh;
-            display: flex;
-            background-image:
-                radial-gradient(circle at 15% 50%, rgba(56, 189, 248, 0.15), transparent 25%),
-                radial-gradient(circle at 85% 30%, rgba(56, 189, 248, 0.1), transparent 25%);
-        }
-
-        .glass-panel {
-            background: var(--bg-secondary);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: var(--border-glass);
-        }
-
-        /* ===================== SIDEBAR ===================== */
-        .sidebar {
-            width: var(--sidebar-width);
-            height: 100vh;
-            padding: 32px 24px;
-            display: flex;
-            flex-direction: column;
-            border-right: var(--border-glass);
-            position: fixed;
-            top: 0;
-            left: 0;
-            z-index: 200;
-            transition: transform var(--transition-speed) cubic-bezier(0.4, 0, 0.2, 1);
-        }
-
-        .brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 48px;
-            font-size: 20px;
-            font-weight: 700;
-            color: var(--accent);
-        }
-
-        .nav-menu {
-            list-style: none;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .nav-item {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 12px 16px;
-            border-radius: 8px;
-            cursor: pointer;
-            color: var(--text-muted);
-            transition: all 0.2s ease;
-            font-weight: 500;
-            font-size: 14px;
-        }
-
-        .nav-item:hover, .nav-item.active {
-            background: rgba(56, 189, 248, 0.1);
-            color: var(--accent);
-        }
-
-        .env-badge {
-            margin-top: auto;
-            padding: 12px;
-            border-radius: 8px;
-            background: rgba(255, 255, 255, 0.05);
-            font-size: 12px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            color: var(--text-muted);
-        }
-
-        .env-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background-color: #22c55e;
-            box-shadow: 0 0 8px #22c55e;
-            flex-shrink: 0;
-        }
-
-        /* ===================== SIDEBAR OVERLAY (mobile) ===================== */
-        .sidebar-overlay {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(0, 0, 0, 0.55);
-            backdrop-filter: blur(2px);
-            z-index: 150;
-            opacity: 0;
-            transition: opacity var(--transition-speed) ease;
-        }
-
-        .sidebar-overlay.active {
-            opacity: 1;
-        }
-
-        /* ===================== MOBILE HEADER ===================== */
-        .mobile-header {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 60px;
-            padding: 0 20px;
-            align-items: center;
-            justify-content: space-between;
-            z-index: 100;
-            border-bottom: var(--border-glass);
-            background: rgba(15, 23, 42, 0.95);
-            backdrop-filter: blur(12px);
-        }
-
-        .mobile-brand {
-            font-size: 18px;
-            font-weight: 700;
-            color: var(--accent);
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .hamburger-btn {
-            background: none;
-            border: none;
-            color: var(--text-main);
-            cursor: pointer;
-            padding: 8px;
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: background 0.2s ease;
-        }
-
-        .hamburger-btn:hover {
-            background: rgba(56, 189, 248, 0.1);
-            color: var(--accent);
-        }
-
-        /* ===================== MAIN CONTENT ===================== */
-        .main-content {
-            margin-left: var(--sidebar-width);
-            padding: 48px;
-            width: calc(100% - var(--sidebar-width));
-            transition: margin-left var(--transition-speed) ease;
-        }
-
-        .header {
-            margin-bottom: 48px;
-        }
-
-        .header h1 {
-            font-size: 32px;
-            font-weight: 700;
-            margin-bottom: 8px;
-        }
-
-        .header p {
-            color: var(--text-muted);
-            font-size: 16px;
-        }
-
-        /* ===================== PRODUCT GRID ===================== */
-        .product-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-            gap: 24px;
-        }
-
-        .product-card {
-            border-radius: 16px;
-            padding: 24px;
-            transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .product-card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 12px 32px rgba(56, 189, 248, 0.15);
-            border-color: rgba(56, 189, 248, 0.3);
-        }
-
-        .card-icon {
-            width: 48px;
-            height: 48px;
-            border-radius: 12px;
-            background: rgba(56, 189, 248, 0.1);
-            color: var(--accent);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-bottom: 24px;
-        }
-
-        .card-title {
-            font-size: 20px;
-            font-weight: 600;
-            margin-bottom: 12px;
-        }
-
-        .card-desc {
-            color: var(--text-muted);
-            font-size: 14px;
-            line-height: 1.6;
-            margin-bottom: 24px;
-        }
-
-        .btn-primary {
-            background: var(--accent);
-            color: var(--bg-dominant);
-            border: none;
-            padding: 10px 20px;
-            border-radius: 6px;
-            font-weight: 600;
-            font-size: 14px;
-            cursor: pointer;
-            transition: opacity 0.2s, transform 0.2s;
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .btn-primary:hover {
-            opacity: 0.9;
-            transform: scale(1.03);
-        }
-
-        /* ===================== MODAL ===================== */
-        .modal-backdrop {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(0, 0, 0, 0.6);
-            backdrop-filter: blur(4px);
-            z-index: 500;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-        }
-
-        .modal-backdrop.active {
-            display: flex;
-        }
-
-        .modal-box {
-            background: #1e293b;
-            border: var(--border-glass);
-            border-radius: 20px;
-            padding: 36px;
-            max-width: 520px;
-            width: 100%;
-            position: relative;
-            animation: modal-in 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-        }
-
-        @keyframes modal-in {
-            from { opacity: 0; transform: scale(0.92) translateY(16px); }
-            to   { opacity: 1; transform: scale(1) translateY(0); }
-        }
-
-        .modal-icon {
-            width: 56px;
-            height: 56px;
-            border-radius: 14px;
-            background: rgba(56, 189, 248, 0.12);
-            color: var(--accent);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-bottom: 20px;
-        }
-
-        .modal-title {
-            font-size: 22px;
-            font-weight: 700;
-            margin-bottom: 12px;
-            color: var(--text-main);
-        }
-
-        .modal-desc {
-            font-size: 15px;
-            color: var(--text-muted);
-            line-height: 1.7;
-            margin-bottom: 28px;
-        }
-
-        .modal-features {
-            list-style: none;
-            margin-bottom: 28px;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-
-        .modal-features li {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            font-size: 14px;
-            color: var(--text-muted);
-        }
-
-        .modal-features li .feat-dot {
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background: var(--accent);
-            flex-shrink: 0;
-        }
-
-        .modal-footer {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .btn-secondary {
-            background: rgba(255, 255, 255, 0.06);
-            color: var(--text-muted);
-            border: var(--border-glass);
-            padding: 10px 20px;
-            border-radius: 6px;
-            font-weight: 600;
-            font-size: 14px;
-            cursor: pointer;
-            transition: background 0.2s;
-        }
-
-        .btn-secondary:hover {
-            background: rgba(255, 255, 255, 0.1);
-            color: var(--text-main);
-        }
-
-        .modal-close-x {
-            position: absolute;
-            top: 16px;
-            right: 16px;
-            background: rgba(255, 255, 255, 0.06);
-            border: none;
-            color: var(--text-muted);
-            width: 32px;
-            height: 32px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            transition: background 0.2s, color 0.2s;
-        }
-
-        .modal-close-x:hover {
-            background: rgba(255, 255, 255, 0.15);
-            color: var(--text-main);
-        }
-
-        /* ===================== RESPONSIVE ===================== */
+        :root { --bg-dominant: #0f172a; --bg-secondary: rgba(30, 41, 59, 0.7); --accent: #38bdf8; --text-main: #f8fafc; --text-muted: #94a3b8; --border-glass: 1px solid rgba(255, 255, 255, 0.1); --sidebar-width: 260px; --transition-speed: 0.3s; }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+        body { background-color: var(--bg-dominant); color: var(--text-main); min-height: 100vh; display: flex; background-image: radial-gradient(circle at 15% 50%, rgba(56, 189, 248, 0.15), transparent 25%), radial-gradient(circle at 85% 30%, rgba(56, 189, 248, 0.1), transparent 25%); }
+        .glass-panel { background: var(--bg-secondary); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: var(--border-glass); }
+        .sidebar { width: var(--sidebar-width); height: 100vh; padding: 32px 24px; display: flex; flex-direction: column; border-right: var(--border-glass); position: fixed; top: 0; left: 0; z-index: 200; transition: transform var(--transition-speed) cubic-bezier(0.4, 0, 0.2, 1); }
+        .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 48px; font-size: 20px; font-weight: 700; color: var(--accent); }
+        .nav-menu { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+        .nav-item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 8px; cursor: pointer; color: var(--text-muted); transition: all 0.2s ease; font-weight: 500; font-size: 14px; }
+        .nav-item:hover, .nav-item.active { background: rgba(56, 189, 248, 0.1); color: var(--accent); }
+        .env-badge { margin-top: auto; padding: 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); font-size: 12px; display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
+        .env-dot { width: 8px; height: 8px; border-radius: 50%; background-color: #22c55e; box-shadow: 0 0 8px #22c55e; flex-shrink: 0; }
+        .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(2px); z-index: 150; opacity: 0; transition: opacity var(--transition-speed) ease; }
+        .sidebar-overlay.active { opacity: 1; }
+        .mobile-header { display: none; position: fixed; top: 0; left: 0; right: 0; height: 60px; padding: 0 20px; align-items: center; justify-content: space-between; z-index: 100; border-bottom: var(--border-glass); background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(12px); }
+        .mobile-brand { font-size: 18px; font-weight: 700; color: var(--accent); display: flex; align-items: center; gap: 8px; }
+        .hamburger-btn { background: none; border: none; color: var(--text-main); cursor: pointer; padding: 8px; border-radius: 8px; display: flex; align-items: center; justify-content: center; transition: background 0.2s ease; }
+        .main-content { margin-left: var(--sidebar-width); padding: 48px; width: calc(100% - var(--sidebar-width)); transition: margin-left var(--transition-speed) ease; }
+        .header { margin-bottom: 48px; }
+        .header h1 { font-size: 32px; font-weight: 700; margin-bottom: 8px; }
+        .header p { color: var(--text-muted); font-size: 16px; }
+        .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 24px; }
+        .product-card { border-radius: 16px; padding: 24px; transition: transform 0.3s ease, box-shadow 0.3s ease; position: relative; overflow: hidden; }
+        .product-card:hover { transform: translateY(-4px); box-shadow: 0 12px 32px rgba(56, 189, 248, 0.15); border-color: rgba(56, 189, 248, 0.3); }
+        .card-icon { width: 48px; height: 48px; border-radius: 12px; background: rgba(56, 189, 248, 0.1); color: var(--accent); display: flex; align-items: center; justify-content: center; margin-bottom: 24px; }
+        .card-title { font-size: 20px; font-weight: 600; margin-bottom: 12px; }
+        .card-desc { color: var(--text-muted); font-size: 14px; line-height: 1.6; margin-bottom: 24px; }
+        .btn-primary { background: var(--accent); color: var(--bg-dominant); border: none; padding: 10px 20px; border-radius: 6px; font-weight: 600; font-size: 14px; cursor: pointer; transition: opacity 0.2s, transform 0.2s; display: inline-flex; align-items: center; gap: 8px; }
+        .btn-primary:hover { opacity: 0.9; transform: scale(1.03); }
+        .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(4px); z-index: 500; align-items: center; justify-content: center; padding: 20px; }
+        .modal-backdrop.active { display: flex; }
+        .modal-box { background: #1e293b; border: var(--border-glass); border-radius: 20px; padding: 36px; max-width: 520px; width: 100%; position: relative; animation: modal-in 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        @keyframes modal-in { from { opacity: 0; transform: scale(0.92) translateY(16px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        .modal-icon { width: 56px; height: 56px; border-radius: 14px; background: rgba(56, 189, 248, 0.12); color: var(--accent); display: flex; align-items: center; justify-content: center; margin-bottom: 20px; }
+        .modal-title { font-size: 22px; font-weight: 700; margin-bottom: 12px; }
+        .modal-desc { font-size: 15px; color: var(--text-muted); line-height: 1.7; margin-bottom: 28px; }
+        .modal-features { list-style: none; margin-bottom: 28px; display: flex; flex-direction: column; gap: 10px; }
+        .modal-features li { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text-muted); }
+        .modal-features li .feat-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+        .modal-footer { display: flex; align-items: center; gap: 12px; }
+        .btn-secondary { background: rgba(255, 255, 255, 0.06); color: var(--text-muted); border: var(--border-glass); padding: 10px 20px; border-radius: 6px; font-weight: 600; font-size: 14px; cursor: pointer; }
+        .modal-close-x { position: absolute; top: 16px; right: 16px; background: rgba(255, 255, 255, 0.06); border: none; color: var(--text-muted); width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; }
         @media (max-width: 768px) {
-            .mobile-header {
-                display: flex;
-            }
-
-            .sidebar {
-                transform: translateX(calc(-1 * var(--sidebar-width)));
-            }
-
-            .sidebar.open {
-                transform: translateX(0);
-            }
-
-            .sidebar-overlay {
-                display: block;
-            }
-
-            .main-content {
-                margin-left: 0;
-                width: 100%;
-                padding: 80px 20px 32px;
-            }
-
-            .header h1 {
-                font-size: 24px;
-            }
-
-            .product-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .modal-box {
-                padding: 24px;
-            }
-
-            .modal-title {
-                font-size: 18px;
-            }
-        }
-
-        @media (min-width: 769px) and (max-width: 1024px) {
-            .main-content {
-                padding: 40px 28px;
-            }
-
-            .product-grid {
-                grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-            }
+            .mobile-header { display: flex; }
+            .sidebar { transform: translateX(calc(-1 * var(--sidebar-width))); }
+            .sidebar.open { transform: translateX(0); }
+            .sidebar-overlay { display: block; }
+            .main-content { margin-left: 0; width: 100%; padding: 80px 20px 32px; }
+            .header h1 { font-size: 24px; }
+            .product-grid { grid-template-columns: 1fr; }
+            .modal-box { padding: 24px; }
         }
     </style>
 </head>
 <body>
-
-    <!-- Sidebar Overlay (mobile) -->
     <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
-
-    <!-- Sidebar -->
     <aside class="sidebar glass-panel" id="sidebar">
-        <div class="brand">
-            <i data-lucide="hexagon" style="width:24px;height:24px"></i>
-            Showcase
-        </div>
+        <div class="brand"><i data-lucide="hexagon"></i> Showcase</div>
         <ul class="nav-menu">
-            <li class="nav-item active" onclick="setActive(this)">
-                <i data-lucide="layout-grid" style="width:18px;height:18px"></i> Products
-            </li>
-            <li class="nav-item" onclick="setActive(this)">
-                <i data-lucide="activity" style="width:18px;height:18px"></i> Monitoring
-            </li>
-            <li class="nav-item" onclick="setActive(this)">
-                <i data-lucide="settings" style="width:18px;height:18px"></i> Configuration
-            </li>
+            <li class="nav-item active" onclick="setActive(this)"><i data-lucide="layout-grid"></i> Products</li>
+            <li class="nav-item" onclick="setActive(this)"><i data-lucide="activity"></i> Monitoring</li>
+            <li class="nav-item" onclick="setActive(this)"><i data-lucide="settings"></i> Configuration</li>
         </ul>
-
-        <div class="env-badge">
-            <div class="env-dot"></div>
-            ${environment} | ${vpc_name}
-        </div>
+        <div class="env-badge"><div class="env-dot"></div> ${environment} | ${vpc_name}</div>
     </aside>
-
-    <!-- Mobile Header -->
     <header class="mobile-header glass-panel">
-        <div class="mobile-brand">
-            <i data-lucide="hexagon" style="width:20px;height:20px"></i>
-            Showcase
-        </div>
-        <button class="hamburger-btn" id="hamburgerBtn" onclick="toggleSidebar()" aria-label="Toggle navigation menu">
-            <i data-lucide="menu" style="width:22px;height:22px"></i>
-        </button>
+        <div class="mobile-brand"><i data-lucide="hexagon"></i> Showcase</div>
+        <button class="hamburger-btn" onclick="toggleSidebar()"><i data-lucide="menu"></i></button>
     </header>
-
-    <!-- Main Content -->
     <main class="main-content">
-        <header class="header">
-            <h1>Enterprise Products</h1>
-            <p>Explore our latest software solutions deployed on AWS infrastructure.</p>
-        </header>
-
+        <header class="header"><h1>Enterprise Products</h1><p>Explore software solutions deployed on AWS.</p></header>
         <section class="product-grid">
-
-            <!-- Product 1 -->
             <article class="product-card glass-panel">
-                <div class="card-icon">
-                    <i data-lucide="shield-check" style="width:22px;height:22px"></i>
-                </div>
+                <div class="card-icon"><i data-lucide="shield-check"></i></div>
                 <h3 class="card-title">Security Gateway</h3>
-                <p class="card-desc">Advanced enterprise firewall with AI-driven threat detection and zero-trust architecture.</p>
-                <button class="btn-primary" id="btn-security-gateway" onclick="showModal('Security Gateway', 'shield-check', 'An enterprise-grade firewall platform combining AI-driven threat detection with a zero-trust security model. Designed to protect critical infrastructure at scale.', ['Real-time AI threat detection & classification', 'Zero-trust network access (ZTNA) enforcement', 'Automated incident response & alerting', 'Centralized policy management dashboard'])">
-                    Explore Solutions <i data-lucide="arrow-right" style="width:16px;height:16px"></i>
-                </button>
+                <p class="card-desc">Advanced firewall with AI threat detection and zero-trust architecture.</p>
+                <button class="btn-primary" onclick="showModal('Security Gateway', 'shield-check', 'AI-driven firewall platform with ZTNA security model.', ['AI threat detection', 'ZTNA enforcement', 'Incident response', 'Centralized policy'])">Explore <i data-lucide="arrow-right"></i></button>
             </article>
-
-            <!-- Product 2 -->
             <article class="product-card glass-panel">
-                <div class="card-icon">
-                    <i data-lucide="database" style="width:22px;height:22px"></i>
-                </div>
-                <h3 class="card-title">Data Lake Analytics</h3>
-                <p class="card-desc">High-performance distributed database designed for real-time analytics and massive scale.</p>
-                <button class="btn-primary" id="btn-data-lake" onclick="showModal('Data Lake Analytics', 'database', 'A high-performance distributed analytics platform purpose-built for petabyte-scale data lakes. Enables real-time business intelligence and predictive analytics without data silos.', ['Sub-second query response on petabyte datasets', 'Unified batch & streaming data pipeline', 'Built-in ML model training integration', 'Auto-scaling compute & storage layers'])">
-                    Explore Solutions <i data-lucide="arrow-right" style="width:16px;height:16px"></i>
-                </button>
+                <div class="card-icon"><i data-lucide="database"></i></div>
+                <h3 class="card-title">Data Lake</h3>
+                <p class="card-desc">High-performance distributed database for real-time analytics.</p>
+                <button class="btn-primary" onclick="showModal('Data Lake', 'database', 'Petabyte-scale data lake analytics platform.', ['Sub-second queries', 'Streaming pipeline', 'ML integration', 'Auto-scaling'])">Explore <i data-lucide="arrow-right"></i></button>
             </article>
-
-            <!-- Product 3 -->
             <article class="product-card glass-panel">
-                <div class="card-icon">
-                    <i data-lucide="cloud-cog" style="width:22px;height:22px"></i>
-                </div>
+                <div class="card-icon"><i data-lucide="cloud-cog"></i></div>
                 <h3 class="card-title">Cloud Orchestrator</h3>
-                <p class="card-desc">Automated infrastructure management and scaling platform across multi-cloud environments.</p>
-                <button class="btn-primary" id="btn-cloud-orchestrator" onclick="showModal('Cloud Orchestrator', 'cloud-cog', 'An intelligent multi-cloud orchestration platform that automates infrastructure lifecycle management. Reduces operational overhead while ensuring high availability and cost efficiency.', ['Multi-cloud resource provisioning (AWS, GCP, Azure)', 'Policy-driven auto-scaling & cost optimization', 'GitOps-native infrastructure-as-code workflows', 'Unified observability & health monitoring'])">
-                    Explore Solutions <i data-lucide="arrow-right" style="width:16px;height:16px"></i>
-                </button>
+                <p class="card-desc">Automated infrastructure management across multi-cloud environments.</p>
+                <button class="btn-primary" onclick="showModal('Cloud Orchestrator', 'cloud-cog', 'Multi-cloud orchestration platform for GitOps workflows.', ['Multi-cloud provisioning', 'Auto-scaling', 'GitOps workflows', 'Unified monitoring'])">Explore <i data-lucide="arrow-right"></i></button>
             </article>
-
         </section>
     </main>
-
-    <!-- Modal -->
     <div class="modal-backdrop" id="modalBackdrop" onclick="handleBackdropClick(event)">
-        <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-            <button class="modal-close-x" onclick="hideModal()" aria-label="Close">
-                <i data-lucide="x" style="width:14px;height:14px"></i>
-            </button>
-            <div class="modal-icon">
-                <i id="modalIcon" data-lucide="shield-check" style="width:26px;height:26px"></i>
-            </div>
-            <h2 class="modal-title" id="modalTitle">Product Title</h2>
-            <p class="modal-desc" id="modalDesc">Product description goes here.</p>
+        <div class="modal-box" role="dialog" aria-modal="true">
+            <button class="modal-close-x" onclick="hideModal()"><i data-lucide="x"></i></button>
+            <div class="modal-icon"><i id="modalIcon" data-lucide="shield-check"></i></div>
+            <h2 class="modal-title" id="modalTitle"></h2>
+            <p class="modal-desc" id="modalDesc"></p>
             <ul class="modal-features" id="modalFeatures"></ul>
             <div class="modal-footer">
-                <button class="btn-primary" onclick="hideModal()">
-                    Got it <i data-lucide="check" style="width:16px;height:16px"></i>
-                </button>
+                <button class="btn-primary" onclick="hideModal()">Got it <i data-lucide="check"></i></button>
                 <button class="btn-secondary" onclick="hideModal()">Close</button>
             </div>
         </div>
     </div>
-
     <script>
-        // Initialize Lucide icons
         lucide.createIcons();
-
-        // ===================== SIDEBAR =====================
         function toggleSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('sidebarOverlay');
-            const isOpen = sidebar.classList.contains('open');
-            if (isOpen) {
-                closeSidebar();
-            } else {
-                sidebar.classList.add('open');
-                overlay.classList.add('active');
-                document.body.style.overflow = 'hidden';
-            }
+            const s = document.getElementById('sidebar'), o = document.getElementById('sidebarOverlay');
+            if (s.classList.contains('open')) { closeSidebar(); } else { s.classList.add('open'); o.classList.add('active'); document.body.style.overflow = 'hidden'; }
         }
-
         function closeSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('sidebarOverlay');
-            sidebar.classList.remove('open');
-            overlay.classList.remove('active');
+            document.getElementById('sidebar').classList.remove('open');
+            document.getElementById('sidebarOverlay').classList.remove('active');
             document.body.style.overflow = '';
         }
-
         function setActive(el) {
-            document.querySelectorAll('.nav-item').forEach(function(item) {
-                item.classList.remove('active');
-            });
+            document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
             el.classList.add('active');
-            // Auto-close sidebar on mobile after nav click
-            if (window.innerWidth <= 768) {
-                setTimeout(closeSidebar, 150);
-            }
+            if (window.innerWidth <= 768) setTimeout(closeSidebar, 150);
         }
-
-        // Close sidebar on Escape key
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') {
-                closeSidebar();
-                hideModal();
-            }
-        });
-
-        // ===================== MODAL =====================
-        function showModal(title, iconName, desc, features) {
-            document.getElementById('modalTitle').textContent = title;
-            document.getElementById('modalDesc').textContent = desc;
-
-            // Update icon
-            var iconEl = document.getElementById('modalIcon');
-            iconEl.setAttribute('data-lucide', iconName);
-
-            // Build features list
-            var featuresList = document.getElementById('modalFeatures');
-            featuresList.innerHTML = '';
-            features.forEach(function(feat) {
-                var li = document.createElement('li');
-                li.innerHTML = '<span class="feat-dot"></span>' + feat;
-                featuresList.appendChild(li);
-            });
-
-            // Re-render Lucide icon inside modal
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSidebar(); hideModal(); } });
+        function showModal(t, i, d, f) {
+            document.getElementById('modalTitle').textContent = t;
+            document.getElementById('modalDesc').textContent = d;
+            document.getElementById('modalIcon').setAttribute('data-lucide', i);
+            const l = document.getElementById('modalFeatures'); l.innerHTML = '';
+            f.forEach(feat => { const li = document.createElement('li'); li.innerHTML = '<span class="feat-dot"></span>' + feat; l.appendChild(li); });
             lucide.createIcons();
-
-            // Show modal
-            var backdrop = document.getElementById('modalBackdrop');
-            backdrop.classList.add('active');
+            document.getElementById('modalBackdrop').classList.add('active');
             document.body.style.overflow = 'hidden';
         }
-
-        function hideModal() {
-            var backdrop = document.getElementById('modalBackdrop');
-            backdrop.classList.remove('active');
-            document.body.style.overflow = '';
-        }
-
-        function handleBackdropClick(event) {
-            // Close only when clicking the backdrop itself, not the modal box
-            if (event.target === document.getElementById('modalBackdrop')) {
-                hideModal();
-            }
-        }
+        function hideModal() { document.getElementById('modalBackdrop').classList.remove('active'); document.body.style.overflow = ''; }
+        function handleBackdropClick(e) { if (e.target === document.getElementById('modalBackdrop')) hideModal(); }
     </script>
 </body>
 </html>
