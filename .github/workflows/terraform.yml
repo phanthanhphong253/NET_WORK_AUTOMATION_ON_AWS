@@ -35,6 +35,9 @@ jobs:
     name: "CI - Validate & Plan"
     runs-on: ubuntu-latest
     
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+    
     # Cấp quyền cần thiết cho OIDC
     permissions:
       id-token: write   # Cần thiết để lấy JWT token từ GitHub OIDC
@@ -152,6 +155,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: terraform-ci      # Chỉ chạy sau khi CI thành công
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
     environment:
       name: production       # Yêu cầu approval từ Environment Protection Rules

@@ -26,6 +26,20 @@ variable "environment" {
   default     = "Dev"
 }
 
+
+# 5. Cấu hình loại máy chủ (Instance Type)
+variable "web_instance_type" {
+  description = "Loại máy chủ cho Web Server"
+  type        = string
+  default     = "t3.micro"
+}
+
+variable "app_instance_type" {
+  description = "Loại máy chủ cho App Server"
+  type        = string
+  default     = "t3.micro"
+}
+
 # ============================================================
 # CẤU HÌNH TỐI ƯU CHI PHÍ (COST OPTIMIZATION)
 # Bật/Tắt các tài nguyên tốn phí bằng cách đổi true/false
@@ -34,11 +48,11 @@ variable "environment" {
 variable "enable_nat_gateway" {
   description = "Bật/Tắt NAT Gateway (Thứ tốn tiền nhất)"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "enable_instances" {
   description = "Bật/Tắt các máy chủ EC2"
   type        = bool
-  default     = false
+  default     = true
 }

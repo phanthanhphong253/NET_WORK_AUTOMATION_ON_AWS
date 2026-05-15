@@ -1,0 +1,273 @@
+#!/bin/bash
+dnf update -y
+dnf install -y httpd
+systemctl enable httpd
+systemctl start httpd
+
+cat << 'EOF' > /var/www/html/index.html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise Showcase | ${vpc_name}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+            --bg-dominant: #0f172a;
+            --bg-secondary: rgba(30, 41, 59, 0.7);
+            --accent: #38bdf8;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border-glass: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dominant);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            background-image: 
+                radial-gradient(circle at 15% 50%, rgba(56, 189, 248, 0.15), transparent 25%),
+                radial-gradient(circle at 85% 30%, rgba(56, 189, 248, 0.1), transparent 25%);
+        }
+
+        .glass-panel {
+            background: var(--bg-secondary);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: var(--border-glass);
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 260px;
+            height: 100vh;
+            padding: 32px 24px;
+            display: flex;
+            flex-direction: column;
+            border-right: var(--border-glass);
+            position: fixed;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 48px;
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--accent);
+        }
+
+        .nav-menu {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            color: var(--text-muted);
+            transition: all 0.2s ease;
+            font-weight: 500;
+            font-size: 14px;
+        }
+
+        .nav-item:hover, .nav-item.active {
+            background: rgba(56, 189, 248, 0.1);
+            color: var(--accent);
+        }
+
+        .env-badge {
+            margin-top: auto;
+            padding: 12px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--text-muted);
+        }
+        
+        .env-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #22c55e;
+            box-shadow: 0 0 8px #22c55e;
+        }
+
+        /* Main Content */
+        .main-content {
+            margin-left: 260px;
+            padding: 48px;
+            width: calc(100% - 260px);
+        }
+
+        .header {
+            margin-bottom: 48px;
+        }
+
+        .header h1 {
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            color: var(--text-muted);
+            font-size: 16px;
+        }
+
+        /* Grid */
+        .product-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 24px;
+        }
+
+        .product-card {
+            border-radius: 16px;
+            padding: 24px;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .product-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 24px rgba(0,0,0,0.2);
+            border-color: rgba(56, 189, 248, 0.3);
+        }
+
+        .card-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            background: rgba(56, 189, 248, 0.1);
+            color: var(--accent);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 24px;
+        }
+
+        .card-title {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+
+        .card-desc {
+            color: var(--text-muted);
+            font-size: 14px;
+            line-height: 1.6;
+            margin-bottom: 24px;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: var(--bg-dominant);
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-primary:hover {
+            opacity: 0.9;
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar -->
+    <aside class="sidebar glass-panel">
+        <div class="brand">
+            <i data-lucide="hexagon"></i>
+            Showcase
+        </div>
+        <ul class="nav-menu">
+            <li class="nav-item active"><i data-lucide="layout-grid"></i> Products</li>
+            <li class="nav-item"><i data-lucide="activity"></i> Monitoring</li>
+            <li class="nav-item"><i data-lucide="settings"></i> Configuration</li>
+        </ul>
+        
+        <div class="env-badge">
+            <div class="env-dot"></div>
+            ${environment} | ${vpc_name}
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <header class="header">
+            <h1>Enterprise Products</h1>
+            <p>Explore our latest software solutions deployed on AWS infrastructure.</p>
+        </header>
+
+        <section class="product-grid">
+            
+            <!-- Product 1 -->
+            <article class="product-card glass-panel">
+                <div class="card-icon">
+                    <i data-lucide="shield-check"></i>
+                </div>
+                <h3 class="card-title">Security Gateway</h3>
+                <p class="card-desc">Advanced enterprise firewall with AI-driven threat detection and zero-trust architecture.</p>
+                <button class="btn-primary">Explore Solutions <i data-lucide="arrow-right" style="width:16px; height:16px"></i></button>
+            </article>
+
+            <!-- Product 2 -->
+            <article class="product-card glass-panel">
+                <div class="card-icon">
+                    <i data-lucide="database"></i>
+                </div>
+                <h3 class="card-title">Data Lake Analytics</h3>
+                <p class="card-desc">High-performance distributed database designed for real-time analytics and massive scale.</p>
+                <button class="btn-primary">Explore Solutions <i data-lucide="arrow-right" style="width:16px; height:16px"></i></button>
+            </article>
+
+            <!-- Product 3 -->
+            <article class="product-card glass-panel">
+                <div class="card-icon">
+                    <i data-lucide="cloud-cog"></i>
+                </div>
+                <h3 class="card-title">Cloud Orchestrator</h3>
+                <p class="card-desc">Automated infrastructure management and scaling platform across multi-cloud environments.</p>
+                <button class="btn-primary">Explore Solutions <i data-lucide="arrow-right" style="width:16px; height:16px"></i></button>
+            </article>
+
+        </section>
+    </main>
+
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+    </script>
+</body>
+</html>
+EOF
