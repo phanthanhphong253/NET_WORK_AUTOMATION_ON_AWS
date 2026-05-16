@@ -37,10 +37,17 @@ resource "aws_instance" "web_server" {
   }
 
   # User Data: Cài đặt Apache và Dashboard UI
-  user_data = templatefile("${path.module}/templates/user_data.tftpl", {
+  user_data_base64 = base64gzip(templatefile("${path.module}/templates/user_data.tftpl", {
     vpc_name    = var.vpc_name
     environment = var.environment
-  })
+    infra_info  = jsonencode({
+      vpc_id            = aws_vpc.main_network.id
+      public_subnet_id  = aws_subnet.public_subnet_1.id
+      private_subnet_id = aws_subnet.private_subnet_1.id
+      instance_type     = var.web_instance_type
+      az                = aws_subnet.public_subnet_1.availability_zone
+    })
+  }))
 
   user_data_replace_on_change = true
 
