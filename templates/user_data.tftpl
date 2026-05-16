@@ -31,9 +31,8 @@ cat << 'EOF' > /var/www/html/index.html
         .mobile-brand { font-size: 18px; font-weight: 700; color: var(--accent); display: flex; align-items: center; gap: 8px; }
         .hamburger-btn { background: none; border: none; color: var(--text-main); cursor: pointer; padding: 8px; border-radius: 8px; display: flex; align-items: center; justify-content: center; transition: background 0.2s ease; position: relative; z-index: 310; }
         .main-content { margin-left: var(--sidebar-width); padding: 48px; width: calc(100% - var(--sidebar-width)); transition: margin-left var(--transition-speed) ease; }
-        .header { margin-bottom: 48px; }
-        .header h1 { font-size: 32px; font-weight: 700; margin-bottom: 8px; }
-        .header p { color: var(--text-muted); font-size: 16px; }
+        .header-text h1 { font-size: 32px; font-weight: 700; margin-bottom: 8px; }
+        .header-text p { color: var(--text-muted); font-size: 16px; }
         .section-title { font-size: 24px; font-weight: 700; margin: 48px 0 24px; display: flex; align-items: center; gap: 12px; }
         .section-title i { color: var(--accent); }
         .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 24px; }
@@ -45,7 +44,12 @@ cat << 'EOF' > /var/www/html/index.html
         .card-title { font-size: 20px; font-weight: 600; margin-bottom: 12px; }
         .infra-card .card-title { font-size: 14px; color: var(--text-muted); margin-bottom: 4px; }
         .infra-value { font-size: 18px; font-weight: 700; color: var(--text-main); font-family: 'Monaco', 'Consolas', monospace; }
+        .infra-desc { font-size: 11px; color: var(--text-muted); margin-top: 4px; font-family: 'Monaco', 'Consolas', monospace; opacity: 0.7; }
         .card-desc { color: var(--text-muted); font-size: 14px; line-height: 1.6; margin-bottom: 24px; }
+        .status-badge { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 20px; background: rgba(34, 197, 94, 0.08); border: 1px solid rgba(34, 197, 94, 0.25); font-size: 13px; font-weight: 500; color: #22c55e; white-space: nowrap; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); animation: pulse-dot 1.8s infinite; flex-shrink: 0; }
+        @keyframes pulse-dot { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); } 70% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
+        .header { margin-bottom: 48px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
         .lang-switcher { margin-top: 24px; padding-top: 24px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
         .lang-select { width: 100%; background: rgba(15, 23, 42, 0.5); border: var(--border-glass); color: var(--text-main); padding: 10px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; outline: none; transition: border-color 0.2s; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
         .lang-select:focus { border-color: var(--accent); }
@@ -96,6 +100,7 @@ cat << 'EOF' > /var/www/html/index.html
             </select>
         </div>
         <div class="env-badge"><div class="env-dot"></div> ${environment} | ${vpc_name}</div>
+        <!-- env badge now also shown in main header, this one kept for sidebar context -->
     </aside>
     <header class="mobile-header glass-panel">
         <div class="mobile-brand"><i data-lucide="hexagon"></i> <span data-i18n-key="brand_name">Showcase</span></div>
@@ -103,8 +108,14 @@ cat << 'EOF' > /var/www/html/index.html
     </header>
     <main class="main-content">
         <header class="header">
-            <h1 data-i18n-key="header_title">Enterprise Products</h1>
-            <p data-i18n-key="header_subtitle">Explore software solutions deployed on AWS.</p>
+            <div class="header-text">
+                <h1 data-i18n-key="header_title">Enterprise Products</h1>
+                <p data-i18n-key="header_subtitle">Explore software solutions deployed on AWS.</p>
+            </div>
+            <div class="status-badge">
+                <span class="status-dot"></span>
+                <span>${environment} &nbsp;|&nbsp; ${vpc_name}</span>
+            </div>
         </header>
         <section class="product-grid" id="productGrid">
             <article class="product-card glass-panel">
@@ -135,7 +146,7 @@ cat << 'EOF' > /var/www/html/index.html
         <h2 class="section-title"><i data-lucide="zap"></i> <span data-i18n-key="metrics_title">Automation Excellence</span></h2>
         <section class="metrics-grid">
             <div class="metric-card">
-                <div class="metric-value" id="metricSpeed">&lt; 2m</div>
+                <div class="metric-value" data-i18n-key="metric_speed_val">&lt; 2 mins</div>
                 <div class="metric-label" data-i18n-key="metric_speed">Deployment Speed</div>
             </div>
             <div class="metric-card">
@@ -143,7 +154,7 @@ cat << 'EOF' > /var/www/html/index.html
                 <div class="metric-label" data-i18n-key="metric_accuracy">Accuracy Rate</div>
             </div>
             <div class="metric-card">
-                <div class="metric-value">Mirror</div>
+                <div class="metric-value" data-i18n-key="metric_consistency_val">Synchronized</div>
                 <div class="metric-label" data-i18n-key="metric_consistency">Consistency</div>
             </div>
         </section>
@@ -171,7 +182,8 @@ cat << 'EOF' > /var/www/html/index.html
                 btn_explore: "Explore", btn_got_it: "Got it", btn_close: "Close",
                 infra_title: "AWS Infrastructure Showcase", metrics_title: "Automation Excellence",
                 metric_speed: "Deployment Speed", metric_accuracy: "Accuracy Rate", metric_consistency: "Consistency",
-                vpc_id: "VPC ID", public_subnet: "Public Subnet", private_subnet: "Private Subnet",
+                metric_speed_val: "< 2 mins", metric_consistency_val: "Synchronized",
+                vpc_name: "VPC Name", public_subnet: "Public Subnet", private_subnet: "Private Subnet",
                 instance_type: "Instance Type", az: "Availability Zone",
                 prod_1_title: "Security Gateway", prod_1_desc: "Advanced firewall with AI threat detection and zero-trust architecture.",
                 prod_2_title: "Data Lake", prod_2_desc: "High-performance distributed database for real-time analytics.",
@@ -190,7 +202,8 @@ cat << 'EOF' > /var/www/html/index.html
                 btn_explore: "Khám phá", btn_got_it: "Đã rõ", btn_close: "Đóng",
                 infra_title: "Showcase Hạ tầng AWS", metrics_title: "Tự động hóa Xuất sắc",
                 metric_speed: "Tốc độ Triển khai", metric_accuracy: "Độ chính xác", metric_consistency: "Tính đồng nhất",
-                vpc_id: "Mã VPC", public_subnet: "Subnet Công cộng", private_subnet: "Subnet Riêng tư",
+                metric_speed_val: "< 2 phút", metric_consistency_val: "Đồng bộ",
+                vpc_name: "Tên VPC", public_subnet: "Subnet Công cộng", private_subnet: "Subnet Riêng tư",
                 instance_type: "Loại Instance", az: "Vùng sẵn sàng (AZ)",
                 prod_1_title: "Cổng Bảo mật (Gateway)", prod_1_desc: "Tường lửa tiên tiến với phát hiện mối đe dọa bằng AI và kiến trúc zero-trust.",
                 prod_2_title: "Hồ dữ liệu (Data Lake)", prod_2_desc: "Cơ sở dữ liệu phân tán hiệu năng cao cho phân tích thời gian thực.",
@@ -214,20 +227,33 @@ cat << 'EOF' > /var/www/html/index.html
             renderInfra(lang);
         }
 
+        const instanceSpecs = {
+            't3.micro': '2 vCPU, 1 GB RAM',
+            't3.small': '2 vCPU, 2 GB RAM',
+            't3.medium': '2 vCPU, 4 GB RAM',
+            't3.large': '2 vCPU, 8 GB RAM',
+            't4g.micro': '2 vCPU, 1 GB RAM (ARM)',
+            't4g.small': '2 vCPU, 2 GB RAM (ARM)',
+            'm5.large': '2 vCPU, 8 GB RAM',
+            'm5.xlarge': '4 vCPU, 16 GB RAM'
+        };
+
         function renderInfra(lang) {
             const grid = document.getElementById('infraGrid');
+            const specs = instanceSpecs[awsInfra.instance_type] || 'Standard Specs';
             const items = [
-                { icon: 'network', label: translations[lang].vpc_id, value: awsInfra.vpc_id },
-                { icon: 'layers', label: translations[lang].public_subnet, value: awsInfra.public_subnet_id },
-                { icon: 'lock', label: translations[lang].private_subnet, value: awsInfra.private_subnet_id },
-                { icon: 'cpu', label: translations[lang].instance_type, value: awsInfra.instance_type },
-                { icon: 'map-pin', label: translations[lang].az, value: awsInfra.az }
+                { icon: 'network',   label: translations[lang].vpc_name,      value: awsInfra.vpc_name,           desc: awsInfra.vpc_id },
+                { icon: 'layers',    label: translations[lang].public_subnet,  value: awsInfra.public_subnet_name, desc: awsInfra.public_subnet_id },
+                { icon: 'lock',      label: translations[lang].private_subnet, value: awsInfra.private_subnet_name,desc: awsInfra.private_subnet_id },
+                { icon: 'cpu',       label: translations[lang].instance_type,  value: awsInfra.instance_type,      desc: specs },
+                { icon: 'map-pin',   label: translations[lang].az,             value: awsInfra.az,                 desc: 'Asia Pacific (Singapore)' }
             ];
-            grid.innerHTML = items.map(item => 
+            grid.innerHTML = items.map(item =>
                 '<div class="infra-card glass-panel">' +
                     '<div class="card-icon"><i data-lucide="' + item.icon + '"></i></div>' +
                     '<div class="card-title">' + item.label + '</div>' +
                     '<div class="infra-value">' + item.value + '</div>' +
+                    (item.desc ? '<div class="infra-desc">' + item.desc + '</div>' : '') +
                 '</div>'
             ).join('');
             lucide.createIcons();

@@ -40,10 +40,13 @@ resource "aws_instance" "web_server" {
   user_data_base64 = base64gzip(templatefile("${path.module}/templates/user_data.tftpl", {
     vpc_name    = var.vpc_name
     environment = var.environment
-    infra_info  = jsonencode({
+    infra_info  = jsonencode({        #truyền dữ liệu từ Terraform vào user_data
+      vpc_name          = aws_vpc.main_network.tags["Name"]
       vpc_id            = aws_vpc.main_network.id
-      public_subnet_id  = aws_subnet.public_subnet_1.id
-      private_subnet_id = aws_subnet.private_subnet_1.id
+      public_subnet_name  = "${var.vpc_name}-public-subnet"
+      public_subnet_id    = aws_subnet.public_subnet_1.id
+      private_subnet_name = "${var.vpc_name}-private-subnet"
+      private_subnet_id   = aws_subnet.private_subnet_1.id
       instance_type     = var.web_instance_type
       az                = aws_subnet.public_subnet_1.availability_zone
     })
