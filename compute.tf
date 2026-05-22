@@ -33,7 +33,7 @@ resource "aws_instance" "web_server" {
   # Nâng cấp lưu trữ: gp3 
   root_block_device {
     volume_type = "gp3"
-    volume_size = 8
+    volume_size = 30
   }
 
   # User Data: Cài đặt Apache và Dashboard UI
