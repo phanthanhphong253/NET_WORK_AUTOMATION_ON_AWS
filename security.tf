@@ -9,7 +9,7 @@ resource "aws_security_group" "web_sg" {
   description = "Cho phep traffic HTTP va SSH tu ngoai vao"
   vpc_id      = aws_vpc.main_network.id
 
-  # Cho phép SSH (Port 22)
+  # Cho phép SSH (Port 22) 
   ingress {
     from_port   = 22
     to_port     = 22
@@ -25,11 +25,11 @@ resource "aws_security_group" "web_sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  # Cho phép ra ngoài Internet (Egress)
+  # Cho phép ra ngoài Internet (Egress(lối ra))
   egress {
     from_port   = 0
     to_port     = 0
-    protocol    = "-1"
+    protocol    = "-1" # Tất cả các giao thức
     cidr_blocks = ["0.0.0.0/0"]
   }
 
