@@ -60,45 +60,6 @@ resource "aws_s3_bucket_public_access_block" "terraform_state_public_access" {
 }
 
 # -----------------------------------------------------------
-# 5. DynamoDB Table - Cơ chế khóa trạng thái (State Locking)
-#    Ngăn chặn nhiều tiến trình ghi đồng thời vào state
-# -----------------------------------------------------------
-resource "aws_dynamodb_table" "terraform_lock" {
-  name         = "terraform-lock-network-automation"
-  billing_mode = "PAY_PER_REQUEST" # Tiết kiệm chi phí cho Lab
-  hash_key     = "LockID"          # Đây là Partition Key bắt buộc của Terraform
-
-  attribute {
-    name = "LockID"
-    type = "S" # String
-  }
-
-  lifecycle {
-    prevent_destroy = false
-  }
-
-  tags = {
-    Name        = "terraform-lock-network-automation"
-    Purpose     = "Terraform State Locking"
-    ManagedBy   = "Terraform"
-    Environment = var.environment
-  }
-}
-
-# -----------------------------------------------------------
-# 6. Outputs để xác nhận tài nguyên backend đã được tạo
-# -----------------------------------------------------------
-output "backend_s3_bucket_name" {
-  description = "Tên S3 Bucket lưu trữ Terraform State"
-  value       = aws_s3_bucket.terraform_state.bucket
-}
-
-output "backend_s3_bucket_arn" {
-  description = "ARN của S3 Bucket"
-  value       = aws_s3_bucket.terraform_state.arn
-}
-
-output "backend_dynamodb_table_name" {
-  description = "Tên DynamoDB Table cho State Locking"
-  value       = aws_dynamodb_table.terraform_lock.name
-}
+# 5. S3 Native Lock (Terraform >= 1.17)
+# State locking hiện được quản lý trực tiếp qua S3 Native Lock (use_lockfile = true).
+# Bảng DynamoDB không còn cần thiết và đã được dọn sạch khỏi kiến trúc.

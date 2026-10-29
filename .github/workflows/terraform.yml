@@ -66,7 +66,7 @@ jobs:
       - name: "🔧 Setup Terraform"
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: "~> 1.9"
+          terraform_version: "1.17.1"
 
       # ---------------------------------------------------
       # Bước 4: Khởi tạo Terraform (kết nối tới S3 backend)
@@ -179,7 +179,7 @@ jobs:
       - name: "🔧 Setup Terraform"
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: "~> 1.9"
+          terraform_version: "1.17.1"
 
       - name: "🚀 Terraform Init"
         run: terraform init
