@@ -84,6 +84,21 @@ jobs:
         continue-on-error: true
 
       # ---------------------------------------------------
+      # Buoc 7b: Export plan sang JSON de doc bang chuong trinh.
+      # ---------------------------------------------------
+      - name: "🤖 Export Plan JSON for AIOps"
+        if: steps.plan.outcome == 'success'
+        run: terraform show -json tfplan > plan.json
+
+      - name: "📤 Upload Plan JSON as Artifact"
+        if: steps.plan.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan-json
+          path: plan.json
+          retention-days: 7
+
+      # ---------------------------------------------------
       # Bước 6: Kiểm tra cú pháp cấu hình
       # ---------------------------------------------------
       - name: "✅ Terraform Validate"

@@ -15,3 +15,8 @@ terraform.tfvars
 # 5. Loại bỏ tài liệu lập kế hoạch
 .planning/
 
+
+# 6. Loai bo file backup state
+*.tfstate
+*.tfstate.*
+backup*.tfstate
