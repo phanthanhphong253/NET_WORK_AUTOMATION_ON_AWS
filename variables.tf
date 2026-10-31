@@ -48,11 +48,11 @@ variable "app_instance_type" {
 variable "enable_nat_gateway" {
   description = "Bật/Tắt NAT Gateway (Thứ tốn tiền nhất)"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "enable_instances" {
   description = "Bật/Tắt các máy chủ EC2"
   type        = bool
-  default     = true
+  default     = false
 }
