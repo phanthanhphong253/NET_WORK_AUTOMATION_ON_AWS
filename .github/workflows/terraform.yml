@@ -84,21 +84,6 @@ jobs:
         continue-on-error: true
 
       # ---------------------------------------------------
-      # Buoc 7b: Export plan sang JSON de doc bang chuong trinh.
-      # ---------------------------------------------------
-      - name: "🤖 Export Plan JSON for AIOps"
-        if: steps.plan.outcome == 'success'
-        run: terraform show -json tfplan > plan.json
-
-      - name: "📤 Upload Plan JSON as Artifact"
-        if: steps.plan.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: terraform-plan-json
-          path: plan.json
-          retention-days: 7
-
-      # ---------------------------------------------------
       # Bước 6: Kiểm tra cú pháp cấu hình
       # ---------------------------------------------------
       - name: "✅ Terraform Validate"
@@ -114,7 +99,22 @@ jobs:
         continue-on-error: true
 
       # ---------------------------------------------------
-      # Bước 8: Post kết quả Plan vào comment của Pull Request
+      # Bước 8: Export plan sang JSON để AIOps Engine phân tích
+      # ---------------------------------------------------
+      - name: "🤖 Export Plan JSON for AIOps"
+        if: steps.plan.outcome == 'success'
+        run: terraform show -json tfplan > plan.json
+
+      - name: "📤 Upload Plan JSON as Artifact"
+        if: steps.plan.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan-json
+          path: plan.json
+          retention-days: 7
+
+      # ---------------------------------------------------
+      # Bước 9: Post kết quả Plan vào comment của Pull Request
       # ---------------------------------------------------
       - name: "💬 Post Plan to PR Comment"
         uses: actions/github-script@v7
