@@ -1,15 +1,6 @@
 # ============================================================
 # BOOTSTRAP - Khởi tạo S3 Backend cho Remote State
-#
-# ⚠️  QUAN TRỌNG: Chỉ chạy thư mục này MỘT LẦN DUY NHẤT để tạo S3 bucket.
-#     Sau khi bucket đã tồn tại trên AWS, không cần chạy lại.
-#     Thư mục hạ tầng chính (NET_WORK_AUTOMATION_ON_AWS/) chỉ sử dụng
-#     bucket này thông qua backend "s3" trong main.tf, KHÔNG quản lý
-#     lifecycle của bucket.
-#
-# Ngày tạo:    31/10/2026
-# Nguồn gốc:  Tách từ NET_WORK_AUTOMATION_ON_AWS/backend-setup.tf
-#             (Party Mode Code Review Crew - giải quyết Chicken-and-Egg)
+# Quản lý bucket S3 lưu trữ remote state và native locking file.
 # ============================================================
 
 terraform {
