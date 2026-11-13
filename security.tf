@@ -6,16 +6,8 @@
 # 1. Security Group cho Web Server (Public Access)
 resource "aws_security_group" "web_sg" {
   name        = "web-server-sg"
-  description = "Cho phep traffic HTTP va SSH tu ngoai vao"
+  description = "Cho phep traffic HTTP tu ngoai vao, quan tri qua SSM"
   vpc_id      = aws_vpc.main_network.id
-
-  # Cho phép SSH (Port 22) 
-  ingress {
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
 
   # Cho phép HTTP (Port 80)
   ingress {
@@ -38,21 +30,13 @@ resource "aws_security_group" "web_sg" {
   }
 }
 
-# 2. Security Group cho App Server (Internal Only)
+# 2. Security Group cho App Server (Internal Only - Zero Trust)
 resource "aws_security_group" "app_sg" {
   name        = "app-server-sg"
-  description = "Chi cho phep SSH tu Web Server"
+  description = "No inbound traffic - managed securely via AWS Systems Manager (SSM)"
   vpc_id      = aws_vpc.main_network.id
 
-  # Chỉ cho phép SSH TỪ CHÍNH Security Group của Web Server
-  ingress {
-    from_port       = 22
-    to_port         = 22
-    protocol        = "tcp"
-    security_groups = [aws_security_group.web_sg.id]
-  }
-
-  # Cho phép ra ngoài (qua NAT) để cập nhật phần mềm
+  # Cho phép ra ngoài (qua NAT) để cập nhật phần mềm và giao tiếp dịch vụ AWS (SSM)
   egress {
     from_port   = 0
     to_port     = 0

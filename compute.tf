@@ -14,6 +14,44 @@ data "aws_ami" "amazon_linux_2023" {
   }
 }
 
+# 1.1 IAM Role & Instance Profile cho AWS Systems Manager (SSM)
+resource "aws_iam_role" "ec2_ssm_role" {
+  name = "${var.vpc_name}-ec2-ssm-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "ec2.amazonaws.com"
+        }
+      }
+    ]
+  })
+
+  tags = {
+    Name        = "${var.vpc_name}-ec2-ssm-role"
+    Environment = var.environment
+  }
+}
+
+resource "aws_iam_role_policy_attachment" "ssm_managed_instance_core" {
+  role       = aws_iam_role.ec2_ssm_role.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_instance_profile" "ec2_ssm_profile" {
+  name = "${var.vpc_name}-ec2-ssm-profile"
+  role = aws_iam_role.ec2_ssm_role.name
+
+  tags = {
+    Name        = "${var.vpc_name}-ec2-ssm-profile"
+    Environment = var.environment
+  }
+}
+
 # 2. Khởi tạo máy chủ Web (Chỉ tạo khi enable_instances = true)
 resource "aws_instance" "web_server" {
   count         = var.enable_instances ? 1 : 0
@@ -29,6 +67,8 @@ resource "aws_instance" "web_server" {
   metadata_options {
     http_tokens = "required"
   }
+
+  iam_instance_profile = aws_iam_instance_profile.ec2_ssm_profile.name
 
   # Nâng cấp lưu trữ: gp3 
   root_block_device {
@@ -75,6 +115,8 @@ resource "aws_instance" "app_server" {
   metadata_options {
     http_tokens = "required"
   }
+
+  iam_instance_profile = aws_iam_instance_profile.ec2_ssm_profile.name
 
   tags = {
     Name        = "${var.vpc_name}-app-server"
