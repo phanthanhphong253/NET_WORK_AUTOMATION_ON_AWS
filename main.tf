@@ -16,7 +16,6 @@ terraform {
 }
 
 # Khai báo Provider AWS
-# default_tags: Tự động gắn tag vào mọi resource AWS do Terraform tạo.
 provider "aws" {
   region = var.aws_region
 
@@ -31,7 +30,6 @@ provider "aws" {
   }
 }
 
-# check block: Cảnh báo khi Web Server chưa được tạo dù enable_instances = true.
 check "web_server_running" {
   assert {
     condition     = var.enable_instances == false || length(aws_instance.web_server) > 0
