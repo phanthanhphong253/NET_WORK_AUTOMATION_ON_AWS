@@ -6,6 +6,17 @@
 terraform {
   required_version = ">= 1.17.0"
 
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.4"
+    }
+  }
+
   backend "s3" {
     bucket       = "terraform-state-network-automation"
     key          = "network-automation/terraform.tfstate"
@@ -35,4 +46,12 @@ check "web_server_running" {
     condition     = var.enable_instances == false || length(aws_instance.web_server) > 0
     error_message = "Web server instances are expected but none were created. Check enable_instances variable."
   }
+}
+
+module "aiops_engine" {
+  count  = var.enable_aiops_engine ? 1 : 0
+  source = "./modules/aiops_engine"
+
+  environment = var.environment
+  vpc_id      = aws_vpc.main_network.id
 }

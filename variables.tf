@@ -56,3 +56,9 @@ variable "enable_instances" {
   type        = bool
   default     = false
 }
+
+variable "enable_aiops_engine" {
+  description = "Bật/Tắt module AIOps Engine (Lambda + EventBridge)"
+  type        = bool
+  default     = true
+}

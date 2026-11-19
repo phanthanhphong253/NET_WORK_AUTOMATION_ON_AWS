@@ -17,3 +17,13 @@ output "nat_gateway_status" {
   description = "Trạng thái của NAT Gateway"
   value       = var.enable_nat_gateway ? "Đang hoạt động" : "Đã tắt"
 }
+
+output "aiops_lambda_function_name" {
+  description = "Tên Lambda Function của AIOps Engine"
+  value       = var.enable_aiops_engine ? module.aiops_engine[0].lambda_function_name : null
+}
+
+output "aiops_eventbridge_rule_arn" {
+  description = "ARN của EventBridge Rule kích hoạt AIOps Engine"
+  value       = var.enable_aiops_engine ? module.aiops_engine[0].eventbridge_rule_arn : null
+}
