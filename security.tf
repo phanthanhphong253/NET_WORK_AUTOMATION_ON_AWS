@@ -3,10 +3,10 @@
 # Quản lý các quy tắc tường lửa cho Web và App Server
 # ============================================================
 
-# 1. Security Group cho Web Server (Public Access)
+# Security Group for Web Server (Public Access)
 resource "aws_security_group" "web_sg" {
   name        = "web-server-sg"
-  description = "Cho phep traffic HTTP tu ngoai vao, quan tri qua SSM"
+  description = "Allow inbound HTTP traffic and outbound management via SSM"
   vpc_id      = aws_vpc.main_network.id
 
   # Cho phép HTTP (Port 80)

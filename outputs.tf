@@ -1,19 +1,29 @@
-# 1. Xuất địa chỉ IP công cộng của Web Server
-# Dùng để bạn truy cập từ trình duyệt
+# Public IP of the Web Server instance
 output "web_server_public_ip" {
-  description = "Địa chỉ IP công cộng của máy chủ Web"
-  value       = try(aws_instance.web_server[0].public_ip, "Máy chủ đang tắt")
+  description = "Public IP address of the Web Server"
+  value       = try(aws_instance.web_server[0].public_ip, "Server is stopped")
 }
 
-# 2. Xuất địa chỉ IP nội bộ của App Server
-# Dùng để kiểm tra kết nối từ Web Server sang App Server
+# Private IP of the App Server instance
 output "app_server_private_ip" {
-  description = "Địa chỉ IP nội bộ của máy chủ App"
-  value       = try(aws_instance.app_server[0].private_ip, "Máy chủ đang tắt")
+  description = "Private IP address of the App Server"
+  value       = try(aws_instance.app_server[0].private_ip, "Server is stopped")
 }
 
-# 3. Xuất trạng thái NAT Gateway
+# Operational status of the NAT Gateway
 output "nat_gateway_status" {
-  description = "Trạng thái của NAT Gateway"
-  value       = var.enable_nat_gateway ? "Đang hoạt động" : "Đã tắt"
+  description = "Operational status of the NAT Gateway"
+  value       = var.enable_nat_gateway ? "Active" : "Disabled"
+}
+
+# AIOps Lambda function name
+output "aiops_lambda_function_name" {
+  description = "Name of the AIOps Engine Lambda function"
+  value       = var.enable_aiops_engine ? module.aiops_engine[0].lambda_function_name : null
+}
+
+# AIOps EventBridge rule ARN
+output "aiops_eventbridge_rule_arn" {
+  description = "ARN of the EventBridge rule triggering the AIOps Engine"
+  value       = var.enable_aiops_engine ? module.aiops_engine[0].eventbridge_rule_arn : null
 }

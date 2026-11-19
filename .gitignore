@@ -20,3 +20,8 @@ terraform.tfvars
 *.tfstate
 *.tfstate.*
 backup*.tfstate
+
+# 7. Build artifacts and Python cache
+*.zip
+__pycache__/
+*.pyc
