@@ -1,64 +1,60 @@
-# 1. Biến định nghĩa vùng AWS (Singapore)
+# AWS Region configuration
 variable "aws_region" {
-  description = "Vùng triển khai hạ tầng"
+  description = "Target AWS Region for infrastructure deployment"
   type        = string
   default     = "ap-southeast-1"
 }
 
-# 2. Biến định nghĩa dải IP của VPC
+# VPC CIDR block configuration
 variable "vpc_cidr" {
-  description = "Dải địa chỉ IP cho mạng ảo"
+  description = "CIDR IP block range for the Virtual Private Cloud"
   type        = string
   default     = "10.0.0.0/16"
 }
 
-# 3. Biến định nghĩa tên của mạng
+# VPC name tag
 variable "vpc_name" {
-  description = "Tên nhận diện cho mạng VPC"
+  description = "Identifier name tag for the VPC network"
   type        = string
   default     = "My-Automation-Network"
 }
 
-# 4. Biến định nghĩa môi trường 
+# Deployment environment
 variable "environment" {
-  description = "Môi trường triển khai (Dev, Staging, hoặc Prod)"
+  description = "Deployment environment name (Dev, Staging, or Prod)"
   type        = string
   default     = "Dev"
 }
 
-
-# 5. Cấu hình loại máy chủ (Instance Type)
+# Web Server EC2 instance type
 variable "web_instance_type" {
-  description = "Loại máy chủ cho Web Server"
+  description = "EC2 instance type for Web Server"
   type        = string
   default     = "t3.micro"
 }
 
+# App Server EC2 instance type
 variable "app_instance_type" {
-  description = "Loại máy chủ cho App Server"
+  description = "EC2 instance type for App Server"
   type        = string
   default     = "t3.micro"
 }
 
-# ============================================================
-# CẤU HÌNH TỐI ƯU CHI PHÍ (COST OPTIMIZATION)
-# Bật/Tắt các tài nguyên tốn phí bằng cách đổi true/false
-# ============================================================
-
+# Cost Optimization Toggles (FinOps On-Demand)
 variable "enable_nat_gateway" {
-  description = "Bật/Tắt NAT Gateway (Thứ tốn tiền nhất)"
+  description = "Toggle for NAT Gateway provisioning to optimize idle costs"
   type        = bool
   default     = false
 }
 
 variable "enable_instances" {
-  description = "Bật/Tắt các máy chủ EC2"
+  description = "Toggle for EC2 instance fleet provisioning"
   type        = bool
   default     = false
 }
 
 variable "enable_aiops_engine" {
-  description = "Bật/Tắt module AIOps Engine (Lambda + EventBridge)"
+  description = "Toggle for AIOps Engine module deployment (Lambda and EventBridge)"
   type        = bool
   default     = true
 }

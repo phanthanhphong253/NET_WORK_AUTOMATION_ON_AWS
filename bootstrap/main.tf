@@ -90,12 +90,12 @@ resource "aws_s3_bucket_public_access_block" "terraform_state_public_access" {
 # Outputs
 # -----------------------------------------------------------
 output "backend_s3_bucket_name" {
-  description = "Tên S3 Bucket lưu trữ Terraform State"
+  description = "Name of the S3 Bucket storing Terraform remote state"
   value       = aws_s3_bucket.terraform_state.bucket
 }
 
 output "backend_s3_bucket_arn" {
-  description = "ARN của S3 Bucket"
+  description = "ARN of the S3 Bucket storing Terraform remote state"
   value       = aws_s3_bucket.terraform_state.arn
 }
 
