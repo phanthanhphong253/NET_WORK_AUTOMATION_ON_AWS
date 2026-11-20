@@ -56,5 +56,5 @@ variable "enable_instances" {
 variable "enable_aiops_engine" {
   description = "Toggle for AIOps Engine module deployment (Lambda and EventBridge)"
   type        = bool
-  default     = true
+  default     = false
 }

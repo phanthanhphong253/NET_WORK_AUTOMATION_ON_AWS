@@ -1,8 +1,25 @@
 #!/bin/bash
+# 1. Setup 1GB Swap file to prevent OOM on t3.micro (1GB RAM)
+if ! grep -q "swapfile" /etc/fstab; then
+    dd if=/dev/zero of=/swapfile bs=1M count=1024
+    chmod 600 /swapfile
+    mkswap /swapfile
+    swapon /swapfile
+    echo "/swapfile swap swap defaults 0 0" >> /etc/fstab
+fi
+
+# 2. Package installation (Apache, mod_ssl, openssl)
 dnf update -y
-dnf install -y httpd
+dnf install -y httpd mod_ssl openssl
+
+# 3. Generate self-signed SSL certificate for HTTPS (Port 443)
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout /etc/pki/tls/private/localhost.key \
+  -out /etc/pki/tls/certs/localhost.crt \
+  -subj "/C=VN/ST=HCM/L=HCM/O=DevOps/CN=${vpc_name}"
+
 systemctl enable httpd
-systemctl start httpd
+systemctl restart httpd
 
 cat << 'EOF' > /var/www/html/index.html
 <!DOCTYPE html>
@@ -11,6 +28,9 @@ cat << 'EOF' > /var/www/html/index.html
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Enterprise Showcase | ${vpc_name}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="dns-prefetch" href="https://unpkg.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
     <style>
