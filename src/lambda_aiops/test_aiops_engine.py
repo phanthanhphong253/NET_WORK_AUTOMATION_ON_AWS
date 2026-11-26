@@ -1,19 +1,66 @@
 """
-Unit tests for AIOps Engine: Collector, CIS Analyzer, and Lambda Handler.
+Unit tests for AIOps Engine: Collector, CIS Analyzer, Gemini Generator,
+GitHub PR Dispatcher, and Lambda Handler.
 Zero external test dependencies (uses standard unittest and unittest.mock).
 """
 
+import base64
+import io
 import json
 import os
 import unittest
+import urllib.error
 from unittest.mock import MagicMock, patch
 
 # Provide default AWS region for boto3 in tests if none configured in environment
 os.environ.setdefault("AWS_DEFAULT_REGION", "ap-southeast-1")
 
-from analyzer import CISSecurityAnalyzer, SENSITIVE_PORTS
+from analyzer import CISSecurityAnalyzer
 from collector import AWSResourceCollector
+from generator import GeminiRemediationGenerator
+from github_client import GitHubPRDispatcher
 import lambda_function
+
+SAMPLE_SECURITY_TF_VULN = """resource "aws_security_group" "web_sg" {
+  name   = "web-server-sg"
+  vpc_id = aws_vpc.main_network.id
+
+  ingress {
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  ingress {
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+"""
+
+SAMPLE_SECURITY_TF_CLEAN = """resource "aws_security_group" "web_sg" {
+  name   = "web-server-sg"
+  vpc_id = aws_vpc.main_network.id
+
+  ingress {
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+"""
+
+
+def _mock_http_response(payload: dict) -> MagicMock:
+    resp = MagicMock()
+    resp.read.return_value = json.dumps(payload).encode("utf-8")
+    resp.__enter__.return_value = resp
+    resp.__exit__.return_value = False
+    return resp
 
 
 class TestCISSecurityAnalyzer(unittest.TestCase):
@@ -31,7 +78,9 @@ class TestCISSecurityAnalyzer(unittest.TestCase):
                         "IpProtocol": "tcp",
                         "FromPort": 22,
                         "ToPort": 22,
-                        "IpRanges": [{"CidrIp": "0.0.0.0/0", "Description": "SSH anywhere"}],
+                        "IpRanges": [
+                            {"CidrIp": "0.0.0.0/0", "Description": "SSH anywhere"}
+                        ],
                         "Ipv6Ranges": [],
                     }
                 ],
@@ -112,10 +161,139 @@ class TestAWSResourceCollector(unittest.TestCase):
         mock_ec2.get_paginator.assert_called_with("describe_security_groups")
 
 
+class TestGeminiRemediationGenerator(unittest.TestCase):
+    @patch("generator.urllib.request.urlopen")
+    def test_generate_iac_fix_success(self, mock_urlopen):
+        mock_ssm = MagicMock()
+        mock_ssm.get_parameter.return_value = {"Parameter": {"Value": "fake-gemini-key"}}
+
+        llm_json = {
+            "has_code_fix": True,
+            "patched_hcl": SAMPLE_SECURITY_TF_CLEAN,
+            "pr_title": "[AIOps-AutoFix] Thu hồi cổng nhạy cảm 0.0.0.0/0 và bảo vệ máy chủ qua AWS SSM",
+            "explanation_markdown": "Đã gỡ rule port 22 và chuyển sang SSM.",
+        }
+        mock_urlopen.return_value = _mock_http_response(
+            {"candidates": [{"content": {"parts": [{"text": json.dumps(llm_json)}]}}]}
+        )
+
+        gen = GeminiRemediationGenerator(ssm_client=mock_ssm, model="gemini-2.5-flash")
+        result = gen.generate_remediation(
+            violations=[{"resource_id": "sg-vuln", "violating_port": 22}],
+            current_tf_content=SAMPLE_SECURITY_TF_VULN,
+        )
+
+        self.assertTrue(result["has_code_fix"])
+        self.assertIn("80", result["patched_hcl"])
+        self.assertNotIn("from_port   = 22", result["patched_hcl"])
+        mock_ssm.get_parameter.assert_called_once_with(
+            Name="/aiops/llm_key", WithDecryption=True
+        )
+
+    @patch("generator.urllib.request.urlopen")
+    def test_generate_drift_only_when_iac_clean(self, mock_urlopen):
+        llm_json = {
+            "has_code_fix": False,
+            "patched_hcl": "",
+            "pr_title": "[AIOps-AutoFix] Phát hiện Runtime Drift",
+            "explanation_markdown": "File security.tf đã sạch, đây là Out-of-Band Drift.",
+        }
+        mock_urlopen.return_value = _mock_http_response(
+            {"candidates": [{"content": {"parts": [{"text": json.dumps(llm_json)}]}}]}
+        )
+
+        gen = GeminiRemediationGenerator(api_key="direct-key")
+        result = gen.generate_remediation(
+            violations=[{"resource_id": "sg-vuln", "violating_port": 22}],
+            current_tf_content=SAMPLE_SECURITY_TF_CLEAN,
+        )
+
+        self.assertFalse(result["has_code_fix"])
+        self.assertEqual(result["patched_hcl"], "")
+
+    @patch("generator.urllib.request.urlopen")
+    def test_reject_invalid_empty_patch_when_fix_flagged(self, mock_urlopen):
+        llm_json = {
+            "has_code_fix": True,
+            "patched_hcl": "",
+            "pr_title": "Bad",
+            "explanation_markdown": "Empty patch",
+        }
+        mock_urlopen.return_value = _mock_http_response(
+            {"candidates": [{"content": {"parts": [{"text": json.dumps(llm_json)}]}}]}
+        )
+
+        gen = GeminiRemediationGenerator(api_key="direct-key")
+        with self.assertRaises(ValueError):
+            gen.generate_remediation(
+                violations=[{"resource_id": "sg-vuln", "violating_port": 22}],
+                current_tf_content=SAMPLE_SECURITY_TF_VULN,
+            )
+
+
+class TestGitHubPRDispatcher(unittest.TestCase):
+    @patch("github_client.urllib.request.urlopen")
+    def test_has_open_pr_returns_existing_pr(self, mock_urlopen):
+        mock_ssm = MagicMock()
+        mock_ssm.get_parameter.return_value = {"Parameter": {"Value": "ghp_fake"}}
+        mock_urlopen.return_value = _mock_http_response(
+            [{"number": 42, "html_url": "https://github.com/org/repo/pull/42"}]
+        )
+
+        client = GitHubPRDispatcher(repo="org/repo", ssm_client=mock_ssm)
+        pr = client.has_open_pr("ai-remediation/fix-sg-123")
+
+        self.assertIsNotNone(pr)
+        self.assertEqual(pr["number"], 42)
+        mock_ssm.get_parameter.assert_called_once_with(
+            Name="/aiops/github_token", WithDecryption=True
+        )
+
+    @patch("github_client.urllib.request.urlopen")
+    def test_get_file_content_decodes_base64(self, mock_urlopen):
+        encoded = base64.b64encode(SAMPLE_SECURITY_TF_CLEAN.encode("utf-8")).decode("ascii")
+        mock_urlopen.return_value = _mock_http_response(
+            {"content": encoded, "sha": "blobsha123"}
+        )
+
+        client = GitHubPRDispatcher(repo="org/repo", token="ghp_test")
+        content, sha = client.get_file_content("security.tf")
+
+        self.assertEqual(sha, "blobsha123")
+        self.assertEqual(content, SAMPLE_SECURITY_TF_CLEAN)
+
+    @patch("github_client.urllib.request.urlopen")
+    def test_create_branch_resets_stale_branch_on_422(self, mock_urlopen):
+        http_422 = urllib.error.HTTPError(
+            url="https://api.github.com/repos/org/repo/git/refs",
+            code=422,
+            msg="Unprocessable Entity",
+            hdrs=None,
+            fp=io.BytesIO(b'{"message": "Reference already exists"}'),
+        )
+        mock_urlopen.side_effect = [
+            _mock_http_response({"object": {"sha": "mainsha123"}}),
+            http_422,
+            _mock_http_response({"ref": "refs/heads/ai-remediation/fix-sg-1"}),
+        ]
+
+        client = GitHubPRDispatcher(repo="org/repo", token="ghp_test")
+        sha = client.create_branch("ai-remediation/fix-sg-1")
+
+        self.assertEqual(sha, "mainsha123")
+        self.assertEqual(mock_urlopen.call_count, 3)
+        patch_req = mock_urlopen.call_args_list[2][0][0]
+        self.assertEqual(patch_req.get_method(), "PATCH")
+
+
 class TestLambdaHandler(unittest.TestCase):
+    @patch("lambda_function.github_client")
+    @patch("lambda_function.generator")
     @patch("lambda_function.collector")
     @patch("lambda_function.analyzer")
-    def test_lambda_handler_flow_with_violation(self, mock_analyzer, mock_collector):
+    def test_lambda_handler_creates_pr_on_iac_violation(
+        self, mock_analyzer, mock_collector, mock_generator, mock_github
+    ):
         mock_collector.get_security_groups.return_value = [{"GroupId": "sg-vuln"}]
         mock_analyzer.analyze_security_groups.return_value = [
             {
@@ -123,17 +301,97 @@ class TestLambdaHandler(unittest.TestCase):
                 "resource_id": "sg-vuln",
                 "severity": "CRITICAL",
                 "violating_port": 22,
+                "protocol": "tcp",
+                "cidr_range": "0.0.0.0/0",
+                "benchmark": "CIS AWS Foundations 5.2",
             }
         ]
+        mock_github.has_open_pr.return_value = None
+        mock_github.get_file_content.return_value = (SAMPLE_SECURITY_TF_VULN, "sha-abc")
+        mock_generator.generate_remediation.return_value = {
+            "has_code_fix": True,
+            "patched_hcl": SAMPLE_SECURITY_TF_CLEAN,
+            "pr_title": "[AIOps-AutoFix] Thu hồi cổng nhạy cảm 0.0.0.0/0 và bảo vệ máy chủ qua AWS SSM",
+            "explanation_markdown": "Removed port 22.",
+        }
+        mock_github.create_pull_request.return_value = {
+            "number": 99,
+            "html_url": "https://github.com/org/repo/pull/99",
+        }
 
-        event = {"vpc_id": "vpc-test"}
-        res = lambda_function.lambda_handler(event, None)
+        res = lambda_function.lambda_handler({"vpc_id": "vpc-test"}, None)
 
         self.assertEqual(res["statusCode"], 200)
         body = json.loads(res["body"])
         self.assertEqual(body["status"], "COMPLETED")
         self.assertEqual(body["total_violations_detected"], 1)
-        self.assertEqual(body["violations"][0]["violating_port"], 22)
+        self.assertEqual(body["remediations"][0]["status"], "PR_CREATED")
+        self.assertEqual(body["remediations"][0]["pr_number"], 99)
+        mock_github.create_branch.assert_called_once_with("ai-remediation/fix-sg-sg-vuln")
+        mock_github.commit_file.assert_called_once()
+        mock_github.create_pull_request.assert_called_once()
+
+    @patch("lambda_function.github_client")
+    @patch("lambda_function.generator")
+    @patch("lambda_function.collector")
+    @patch("lambda_function.analyzer")
+    def test_lambda_handler_idempotency_skips_llm_when_pr_open(
+        self, mock_analyzer, mock_collector, mock_generator, mock_github
+    ):
+        mock_collector.get_security_groups.return_value = [{"GroupId": "sg-vuln"}]
+        mock_analyzer.analyze_security_groups.return_value = [
+            {
+                "incident_id": "INC-TEST-02",
+                "resource_id": "sg-vuln",
+                "severity": "CRITICAL",
+                "violating_port": 22,
+            }
+        ]
+        mock_github.has_open_pr.return_value = {
+            "number": 99,
+            "html_url": "https://github.com/org/repo/pull/99",
+        }
+
+        res = lambda_function.lambda_handler({"vpc_id": "vpc-test"}, None)
+
+        self.assertEqual(res["statusCode"], 200)
+        body = json.loads(res["body"])
+        self.assertEqual(body["remediations"][0]["status"], "SKIPPED_PR_EXISTS")
+        mock_generator.generate_remediation.assert_not_called()
+        mock_github.create_pull_request.assert_not_called()
+
+    @patch("lambda_function.github_client")
+    @patch("lambda_function.generator")
+    @patch("lambda_function.collector")
+    @patch("lambda_function.analyzer")
+    def test_lambda_handler_drift_only_skips_pr_creation(
+        self, mock_analyzer, mock_collector, mock_generator, mock_github
+    ):
+        mock_collector.get_security_groups.return_value = [{"GroupId": "sg-drift"}]
+        mock_analyzer.analyze_security_groups.return_value = [
+            {
+                "incident_id": "INC-TEST-03",
+                "resource_id": "sg-drift",
+                "severity": "CRITICAL",
+                "violating_port": 22,
+            }
+        ]
+        mock_github.has_open_pr.return_value = None
+        mock_github.get_file_content.return_value = (SAMPLE_SECURITY_TF_CLEAN, "sha-clean")
+        mock_generator.generate_remediation.return_value = {
+            "has_code_fix": False,
+            "patched_hcl": "",
+            "pr_title": "Drift",
+            "explanation_markdown": "Out-of-Band Drift detected.",
+        }
+
+        res = lambda_function.lambda_handler({"vpc_id": "vpc-test"}, None)
+
+        self.assertEqual(res["statusCode"], 200)
+        body = json.loads(res["body"])
+        self.assertEqual(body["remediations"][0]["status"], "DRIFT_ONLY_NO_IAC_CHANGE")
+        mock_github.create_branch.assert_not_called()
+        mock_github.create_pull_request.assert_not_called()
 
 
 if __name__ == "__main__":

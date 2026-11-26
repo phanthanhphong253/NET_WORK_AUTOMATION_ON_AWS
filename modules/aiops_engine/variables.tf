@@ -18,7 +18,7 @@ variable "schedule_expression" {
 variable "lambda_timeout" {
   description = "Timeout in seconds for Lambda function execution"
   type        = number
-  default     = 30
+  default     = 60
 }
 
 variable "lambda_memory_size" {
@@ -31,4 +31,34 @@ variable "log_retention_days" {
   description = "Retention period for CloudWatch Logs in days"
   type        = number
   default     = 7
+}
+
+variable "github_repo" {
+  description = "Target GitHub repository (owner/name) for automated remediation PRs"
+  type        = string
+  default     = "phanthanhphong253/NET_WORK_AUTOMATION_ON_AWS"
+}
+
+variable "github_base_branch" {
+  description = "Base branch name for automated remediation Pull Requests"
+  type        = string
+  default     = "main"
+}
+
+variable "gemini_model" {
+  description = "Gemini model identifier used by the AIOps code generator"
+  type        = string
+  default     = "gemini-2.5-flash"
+}
+
+variable "target_security_file" {
+  description = "Path to the Terraform security configuration file in the repository"
+  type        = string
+  default     = "security.tf"
+}
+
+variable "auto_remediate" {
+  description = "Enable or disable automated LLM patch generation and GitHub PR creation"
+  type        = bool
+  default     = true
 }

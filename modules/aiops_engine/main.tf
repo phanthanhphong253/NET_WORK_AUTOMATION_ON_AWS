@@ -98,9 +98,14 @@ resource "aws_lambda_function" "aiops_engine" {
 
   environment {
     variables = {
-      VPC_ID      = var.vpc_id
-      ENVIRONMENT = var.environment
-      LOG_LEVEL   = "INFO"
+      VPC_ID               = var.vpc_id
+      ENVIRONMENT          = var.environment
+      LOG_LEVEL            = "INFO"
+      GITHUB_REPO          = var.github_repo
+      GITHUB_BASE_BRANCH   = var.github_base_branch
+      GEMINI_MODEL         = var.gemini_model
+      TARGET_SECURITY_FILE = var.target_security_file
+      AUTO_REMEDIATE       = tostring(var.auto_remediate)
     }
   }
 
