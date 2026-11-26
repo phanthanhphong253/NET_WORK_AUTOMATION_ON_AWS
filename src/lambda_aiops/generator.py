@@ -33,7 +33,7 @@ class GeminiRemediationGenerator:
     ) -> None:
         self.ssm = ssm_client
         self._api_key = api_key
-        self.model = model or os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+        self.model = model or os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
         self.ssm_param_name = ssm_param_name
         self.timeout_seconds = timeout_seconds
 
