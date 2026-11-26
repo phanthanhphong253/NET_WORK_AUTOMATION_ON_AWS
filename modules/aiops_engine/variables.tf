@@ -48,7 +48,7 @@ variable "github_base_branch" {
 variable "gemini_model" {
   description = "Gemini model identifier used by the AIOps code generator"
   type        = string
-  default     = "gemini-2.5-flash"
+  default     = "gemini-3.8-flash"
 }
 
 variable "target_security_file" {
