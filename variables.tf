@@ -44,17 +44,17 @@ variable "app_instance_type" {
 variable "enable_nat_gateway" {
   description = "Toggle for NAT Gateway provisioning to optimize idle costs"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "enable_instances" {
   description = "Toggle for EC2 instance fleet provisioning"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "enable_aiops_engine" {
   description = "Toggle for AIOps Engine module deployment (Lambda and EventBridge)"
   type        = bool
-  default     = true
+  default     = false
 }
