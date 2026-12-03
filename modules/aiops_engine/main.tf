@@ -16,6 +16,7 @@ data "archive_file" "lambda_zip" {
   type        = "zip"
   source_dir  = "${path.module}/../../src/lambda_aiops"
   output_path = "${path.module}/lambda_aiops_payload.zip"
+  excludes    = ["__pycache__", "*.pyc"]
 }
 
 resource "aws_iam_role" "lambda_role" {

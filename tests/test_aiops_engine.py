@@ -8,18 +8,40 @@ import base64
 import io
 import json
 import os
+import sys
 import unittest
 import urllib.error
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 # Provide default AWS region for boto3 in tests if none configured in environment
 os.environ.setdefault("AWS_DEFAULT_REGION", "ap-southeast-1")
 
-from analyzer import CISSecurityAnalyzer
-from collector import AWSResourceCollector
-from generator import GeminiRemediationGenerator
-from github_client import GitHubPRDispatcher
-import lambda_function
+# Ensure src/lambda_aiops is on python path when running from tests/
+SRC_PATH = Path(__file__).resolve().parent.parent / "src" / "lambda_aiops"
+if str(SRC_PATH) not in sys.path:
+    sys.path.insert(0, str(SRC_PATH))
+
+# Provide minimal stubs when running in zero-dependency CI without boto3 installed
+try:
+    import boto3  # noqa: F401
+    import botocore.exceptions  # noqa: F401
+except ModuleNotFoundError:
+    import types
+
+    sys.modules.setdefault("boto3", MagicMock())
+    _botocore_exc = types.ModuleType("botocore.exceptions")
+    _botocore_exc.ClientError = type("ClientError", (Exception,), {})
+    _botocore = types.ModuleType("botocore")
+    _botocore.exceptions = _botocore_exc
+    sys.modules.setdefault("botocore", _botocore)
+    sys.modules.setdefault("botocore.exceptions", _botocore_exc)
+
+from analyzer import CISSecurityAnalyzer  # noqa: E402
+from collector import AWSResourceCollector  # noqa: E402
+from generator import GeminiRemediationGenerator  # noqa: E402
+from github_client import GitHubPRDispatcher  # noqa: E402
+import lambda_function  # noqa: E402
 
 SAMPLE_SECURITY_TF_VULN = """resource "aws_security_group" "web_sg" {
   name   = "web-server-sg"

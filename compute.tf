@@ -58,10 +58,9 @@ resource "aws_instance" "web_server" {
   ami           = data.aws_ami.amazon_linux_2023.id
   instance_type = var.web_instance_type
 
-  subnet_id              = aws_subnet.public_subnet_1.id
-  vpc_security_group_ids = [aws_security_group.web_sg.id]
-
-  key_name = "automation-key"
+  subnet_id                   = aws_subnet.public_subnet_1.id
+  vpc_security_group_ids      = [aws_security_group.web_sg.id]
+  associate_public_ip_address = true
 
   # Nâng cấp bảo mật: IMDSv2 
   metadata_options {
@@ -70,10 +69,11 @@ resource "aws_instance" "web_server" {
 
   iam_instance_profile = aws_iam_instance_profile.ec2_ssm_profile.name
 
-  # Nâng cấp lưu trữ: gp3 
+  # Nâng cấp lưu trữ: gp3 + mã hóa EBS
   root_block_device {
     volume_type = "gp3"
     volume_size = 30
+    encrypted   = true
   }
 
   # User Data: Cài đặt Apache và Dashboard UI
@@ -109,14 +109,18 @@ resource "aws_instance" "app_server" {
   subnet_id              = aws_subnet.private_subnet_1.id
   vpc_security_group_ids = [aws_security_group.app_sg.id]
 
-  key_name = "automation-key"
-
   # Nâng cấp bảo mật: IMDSv2
   metadata_options {
     http_tokens = "required"
   }
 
   iam_instance_profile = aws_iam_instance_profile.ec2_ssm_profile.name
+
+  root_block_device {
+    volume_type = "gp3"
+    volume_size = 30
+    encrypted   = true
+  }
 
   tags = {
     Name        = "${var.vpc_name}-app-server"
