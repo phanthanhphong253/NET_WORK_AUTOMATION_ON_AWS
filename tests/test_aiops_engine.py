@@ -22,6 +22,21 @@ SRC_PATH = Path(__file__).resolve().parent.parent / "src" / "lambda_aiops"
 if str(SRC_PATH) not in sys.path:
     sys.path.insert(0, str(SRC_PATH))
 
+# Provide minimal stubs when running in zero-dependency CI without boto3 installed
+try:
+    import boto3  # noqa: F401
+    import botocore.exceptions  # noqa: F401
+except ModuleNotFoundError:
+    import types
+
+    sys.modules.setdefault("boto3", MagicMock())
+    _botocore_exc = types.ModuleType("botocore.exceptions")
+    _botocore_exc.ClientError = type("ClientError", (Exception,), {})
+    _botocore = types.ModuleType("botocore")
+    _botocore.exceptions = _botocore_exc
+    sys.modules.setdefault("botocore", _botocore)
+    sys.modules.setdefault("botocore.exceptions", _botocore_exc)
+
 from analyzer import CISSecurityAnalyzer  # noqa: E402
 from collector import AWSResourceCollector  # noqa: E402
 from generator import GeminiRemediationGenerator  # noqa: E402
