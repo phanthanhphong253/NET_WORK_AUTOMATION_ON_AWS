@@ -71,4 +71,5 @@ jobs:
           format: "table"
           exit-code: "1"
           severity: "CRITICAL,HIGH"
+          trivyignores: ".trivyignore.yaml"
           hide-progress: true
