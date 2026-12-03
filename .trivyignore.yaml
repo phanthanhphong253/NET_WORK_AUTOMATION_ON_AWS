@@ -1,0 +1,5 @@
+misconfigurations:
+  - id: AVD-AWS-0132
+    paths:
+      - bootstrap/main.tf
+    statement: "FinOps optimization: bootstrap state bucket uses SSE-S3 (AES256) instead of KMS CMK to keep baseline idle cost at $0/month."

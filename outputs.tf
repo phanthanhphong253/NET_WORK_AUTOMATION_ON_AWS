@@ -27,3 +27,9 @@ output "aiops_eventbridge_rule_arn" {
   description = "ARN of the EventBridge rule triggering the AIOps Engine"
   value       = var.enable_aiops_engine ? module.aiops_engine[0].eventbridge_rule_arn : null
 }
+
+# Operational status of VPC Flow Logs
+output "vpc_flow_logs_status" {
+  description = "Operational status of VPC Flow Logs"
+  value       = var.enable_flow_logs ? "Active" : "Disabled"
+}

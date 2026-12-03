@@ -62,7 +62,9 @@
         "ec2:CreateTags",
         "ec2:DeleteTags",
         "ec2:ModifySubnetAttribute",
-        "ec2:ModifyInstanceAttribute"
+        "ec2:ModifyInstanceAttribute",
+        "ec2:CreateFlowLogs",
+        "ec2:DeleteFlowLogs"
       ],
       "Resource": "*"
     },
@@ -112,7 +114,8 @@
         "StringEqualsIfExists": {
           "iam:PassedToService": [
             "ec2.amazonaws.com",
-            "lambda.amazonaws.com"
+            "lambda.amazonaws.com",
+            "vpc-flow-logs.amazonaws.com"
           ]
         }
       }

@@ -21,7 +21,7 @@ resource "aws_vpc" "main_network" {
 resource "aws_subnet" "public_subnet_1" {
   vpc_id                  = aws_vpc.main_network.id
   cidr_block              = "10.0.1.0/24"
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = false
   availability_zone       = "ap-southeast-1a"
 
   tags = {
@@ -114,4 +114,76 @@ resource "aws_route" "private_internet_route" {
 resource "aws_route_table_association" "private_assoc" {
   subnet_id      = aws_subnet.private_subnet_1.id
   route_table_id = aws_route_table.private_rt.id
+}
+
+# 12. VPC Flow Logs & CloudWatch Log Group (FinOps On-Demand)
+resource "aws_cloudwatch_log_group" "vpc_flow_logs" {
+  count             = var.enable_flow_logs ? 1 : 0
+  name              = "/aws/vpc/flow-logs/${var.vpc_name}"
+  retention_in_days = 7
+
+  tags = {
+    Name = "${var.vpc_name}-flow-logs"
+  }
+}
+
+resource "aws_iam_role" "vpc_flow_logs_role" {
+  count = var.enable_flow_logs ? 1 : 0
+  name  = "${var.vpc_name}-flow-logs-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "vpc-flow-logs.amazonaws.com"
+        }
+      }
+    ]
+  })
+
+  tags = {
+    Name = "${var.vpc_name}-flow-logs-role"
+  }
+}
+
+resource "aws_iam_role_policy" "vpc_flow_logs_policy" {
+  count = var.enable_flow_logs ? 1 : 0
+  name  = "${var.vpc_name}-flow-logs-policy"
+  role  = aws_iam_role.vpc_flow_logs_role[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "logs:CreateLogGroup",
+          "logs:CreateLogStream",
+          "logs:PutLogEvents",
+          "logs:DescribeLogGroups",
+          "logs:DescribeLogStreams"
+        ]
+        Resource = [
+          aws_cloudwatch_log_group.vpc_flow_logs[0].arn,
+          "${aws_cloudwatch_log_group.vpc_flow_logs[0].arn}:*"
+        ]
+      }
+    ]
+  })
+}
+
+resource "aws_flow_log" "vpc_flow_log" {
+  count                = var.enable_flow_logs ? 1 : 0
+  iam_role_arn         = aws_iam_role.vpc_flow_logs_role[0].arn
+  log_destination      = aws_cloudwatch_log_group.vpc_flow_logs[0].arn
+  log_destination_type = "cloud-watch-logs"
+  traffic_type         = "ALL"
+  vpc_id               = aws_vpc.main_network.id
+
+  tags = {
+    Name = "${var.vpc_name}-vpc-flow-log"
+  }
 }

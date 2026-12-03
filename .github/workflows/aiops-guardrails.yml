@@ -1,0 +1,74 @@
+# ============================================================
+# Reusable Workflow: Tier 2 Static Guardrails (Zero-Credential)
+#
+# Runs BEFORE any AWS OIDC authentication or S3 backend lock:
+#   - terraform fmt -check -recursive
+#   - terraform init -backend=false & terraform validate
+#   - tflint --recursive
+#   - Python unit tests (AIOps engine & Blast Radius gatekeeper)
+#   - Trivy IaC config scan (HIGH, CRITICAL)
+# ============================================================
+
+name: "AIOps Static Guardrails"
+
+on:
+  workflow_call:
+
+jobs:
+  static-guardrails:
+    name: "Tier 2 - Static, Lint, Unit Tests & Trivy"
+    runs-on: ubuntu-latest
+
+    # Strictly read-only: NO id-token: write, NO AWS OIDC, NO S3 state lock access
+    permissions:
+      contents: read
+
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+    steps:
+      - name: "Checkout Code"
+        uses: actions/checkout@v4
+
+      - name: "Setup Terraform"
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.1"
+          terraform_wrapper: false
+
+      - name: "Terraform Format Check"
+        run: terraform fmt -check -recursive
+
+      - name: "Terraform Init (No Backend)"
+        run: terraform init -backend=false -input=false
+
+      - name: "Terraform Validate"
+        run: terraform validate -no-color
+
+      - name: "Setup TFLint"
+        uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: "v0.54.0"
+
+      - name: "Initialize & Run TFLint"
+        run: |
+          tflint --init
+          tflint --config="$(pwd)/.tflint.hcl" --recursive
+
+      - name: "Setup Python 3.11"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: "Run AIOps & Guardrails Unit Tests"
+        run: python -m unittest discover -s tests -v
+
+      - name: "Run Trivy IaC Security Scan (HIGH, CRITICAL)"
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: "config"
+          scan-ref: "."
+          format: "table"
+          exit-code: "1"
+          severity: "CRITICAL,HIGH"
+          hide-progress: true
