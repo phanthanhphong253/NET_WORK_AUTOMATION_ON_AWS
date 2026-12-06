@@ -62,5 +62,5 @@ variable "enable_aiops_engine" {
 variable "enable_flow_logs" {
   description = "Toggle for VPC Flow Logs provisioning to optimize ingestion costs"
   type        = bool
-  default     = false
+  default     = true
 }
