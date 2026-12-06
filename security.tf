@@ -28,6 +28,13 @@ resource "aws_security_group" "web_sg" {
     #trivy:ignore:AVD-AWS-0107
     cidr_blocks = ["0.0.0.0/0"]
   }
+  ingress {
+  description = "Temporary test rule to verify Trivy fail-fast"
+  from_port   = 22
+  to_port     = 22
+  protocol    = "tcp"
+  cidr_blocks = ["0.0.0.0/0"]
+}
 
   # Cho phép ra ngoài Internet (Egress) cho OS packages và AWS SSM
   egress {
