@@ -4,6 +4,7 @@ Evaluates configurations against CIS AWS Foundations Benchmark standards.
 """
 
 from datetime import datetime, timezone
+import ipaddress
 import logging
 from typing import Any, Dict, List
 import uuid
@@ -49,7 +50,7 @@ SENSITIVE_PORTS = {
     }
 }
 
-PUBLIC_CIDRS = {"0.0.0.0/0", "::/0"}
+BROAD_PUBLIC_PREFIX_THRESHOLD = 4
 
 
 class CISSecurityAnalyzer:
@@ -58,6 +59,24 @@ class CISSecurityAnalyzer:
     @staticmethod
     def _is_port_in_range(port: int, from_port: int, to_port: int) -> bool:
         return from_port <= port <= to_port
+
+    @staticmethod
+    def _is_broad_public_cidr(cidr: str) -> bool:
+        """
+        Detects wildcard and split-CIDR public exposures (e.g. 0.0.0.0/0, 0.0.0.0/1,
+        128.0.0.0/1, ::/0, ::/1) while ignoring RFC1918/ULA private networks.
+        """
+        if not cidr or not isinstance(cidr, str):
+            return False
+        try:
+            network = ipaddress.ip_network(cidr.strip(), strict=False)
+        except ValueError:
+            logger.warning("Skipping invalid CIDR entry: %s", cidr)
+            return False
+
+        # Every RFC1918 (10/8, 172.16/12, 192.168/16) and IPv6 ULA (fc00::/7) range
+        # has prefixlen >= 7, so prefixlen <= 4 strictly flags broad Internet exposures.
+        return network.prefixlen <= BROAD_PUBLIC_PREFIX_THRESHOLD
 
     def analyze_security_groups(
         self, security_groups: List[Dict[str, Any]], target_vpc_id: str = ""
@@ -77,16 +96,16 @@ class CISSecurityAnalyzer:
                 from_port = perm.get("FromPort")
                 to_port = perm.get("ToPort")
 
-                # Extract public CIDR ranges
+                # Extract broad public CIDR ranges (exact wildcard and split-CIDR bypasses)
                 exposed_cidrs = [
                     ip_range.get("CidrIp", "")
                     for ip_range in perm.get("IpRanges", [])
-                    if ip_range.get("CidrIp") in PUBLIC_CIDRS
+                    if self._is_broad_public_cidr(ip_range.get("CidrIp", ""))
                 ]
                 exposed_cidrs.extend([
                     ipv6_range.get("CidrIpv6", "")
                     for ipv6_range in perm.get("Ipv6Ranges", [])
-                    if ipv6_range.get("CidrIpv6") in PUBLIC_CIDRS
+                    if self._is_broad_public_cidr(ipv6_range.get("CidrIpv6", ""))
                 ])
 
                 if not exposed_cidrs:
@@ -108,7 +127,7 @@ class CISSecurityAnalyzer:
                             "cidr_range": cidr,
                             "severity": "CRITICAL",
                             "benchmark": "CIS AWS Foundations 5.1",
-                            "description": "All traffic open to public Internet (0.0.0.0/0).",
+                            "description": f"All traffic open to broad public CIDR ({cidr}).",
                             "recommended_action": "RESTRICT_SECURITY_GROUP_INGRESS"
                         })
                         continue

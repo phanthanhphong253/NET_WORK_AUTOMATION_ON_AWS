@@ -115,6 +115,81 @@ class TestCISSecurityAnalyzer(unittest.TestCase):
         self.assertEqual(violations[0]["violation_type"], "CIS_ALL_TRAFFIC_EXPOSED")
         self.assertEqual(violations[0]["severity"], "CRITICAL")
 
+    def test_detect_split_cidr_bypass_ipv4(self):
+        """Split-CIDR bypasses like 0.0.0.0/1 and 128.0.0.0/1 must trigger CRITICAL violations."""
+        split_cidr_sg = [{
+            "GroupId": "sg-splitv4",
+            "GroupName": "split-cidr-ssh-sg",
+            "VpcId": "vpc-0123456789abcdef0",
+            "IpPermissions": [
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 22,
+                    "ToPort": 22,
+                    "IpRanges": [
+                        {"CidrIp": "0.0.0.0/1"},
+                        {"CidrIp": "128.0.0.0/1"}
+                    ]
+                }
+            ]
+        }]
+        violations = self.analyzer.analyze_security_groups(split_cidr_sg)
+        self.assertEqual(len(violations), 2)
+        self.assertEqual({v["cidr_range"] for v in violations}, {"0.0.0.0/1", "128.0.0.0/1"})
+        self.assertTrue(all(v["severity"] == "CRITICAL" for v in violations))
+
+    def test_detect_split_cidr_bypass_ipv6(self):
+        """Broad IPv6 CIDRs like ::/0 and ::/1 on sensitive ports must trigger violations."""
+        ipv6_sg = [{
+            "GroupId": "sg-splitv6",
+            "GroupName": "split-cidr-v6-sg",
+            "VpcId": "vpc-0123456789abcdef0",
+            "IpPermissions": [
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 22,
+                    "ToPort": 22,
+                    "Ipv6Ranges": [
+                        {"CidrIpv6": "::/1"}
+                    ]
+                }
+            ]
+        }]
+        violations = self.analyzer.analyze_security_groups(ipv6_sg)
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0]["cidr_range"], "::/1")
+        self.assertEqual(violations[0]["severity"], "CRITICAL")
+
+    def test_allow_private_rfc1918_cidrs_on_sensitive_ports(self):
+        """RFC1918 private CIDRs (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) must pass."""
+        private_sg = [{
+            "GroupId": "sg-private",
+            "GroupName": "internal-admin-db-sg",
+            "VpcId": "vpc-0123456789abcdef0",
+            "IpPermissions": [
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 22,
+                    "ToPort": 22,
+                    "IpRanges": [
+                        {"CidrIp": "10.0.0.0/8"},
+                        {"CidrIp": "10.0.0.0/16"}
+                    ]
+                },
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 3306,
+                    "ToPort": 3306,
+                    "IpRanges": [
+                        {"CidrIp": "172.16.0.0/12"},
+                        {"CidrIp": "192.168.0.0/16"}
+                    ]
+                }
+            ]
+        }]
+        violations = self.analyzer.analyze_security_groups(private_sg)
+        self.assertEqual(len(violations), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
