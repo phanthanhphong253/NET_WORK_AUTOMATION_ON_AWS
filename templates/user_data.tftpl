@@ -445,8 +445,8 @@ cat << 'EOF' > /var/www/html/index.html
             </header>
 
             <div class="metrics-grid" style="margin-bottom:28px;">
-                <div class="metric-card"><div class="metric-value" style="color:var(--success)">93%</div><div class="metric-label" data-i18n-key="m_cis">CIS Compliance Score</div></div>
-                <div class="metric-card"><div class="metric-value">98.4%</div><div class="metric-label" data-i18n-key="m_accept">Traffic ACCEPT Rate</div></div>
+                <div class="metric-card"><div class="metric-value" style="color:var(--success)">93%</div><div class="metric-label" data-i18n-key="m_cis">CIS Compliance (Baseline)</div></div>
+                <div class="metric-card"><div class="metric-value">98.4%</div><div class="metric-label" data-i18n-key="m_accept">Traffic ACCEPT (Baseline)</div></div>
                 <div class="metric-card"><div class="metric-value" style="color:var(--accent)">&lt; 45s</div><div class="metric-label" data-i18n-key="m_mttr">MTTR (Auto PR Remediation)</div></div>
                 <div class="metric-card"><div class="metric-value">Zero-Dep</div><div class="metric-label" data-i18n-key="m_arch">Lambda Python Architecture</div></div>
             </div>
@@ -455,8 +455,8 @@ cat << 'EOF' > /var/www/html/index.html
                 <!-- CIS Controls Checklist -->
                 <div class="aiops-box">
                     <div class="box-header">
-                        <div class="box-title"><i data-lucide="check-circle" style="color:var(--success)"></i> <span data-i18n-key="cis_box_title">CIS Benchmark Control Audit</span></div>
-                        <span class="badge-pass" data-i18n-key="badge_passed">13 / 14 Passed</span>
+                        <div class="box-title"><i data-lucide="check-circle" style="color:var(--success)"></i> <span data-i18n-key="cis_box_title">CIS Benchmark Audit (Baseline)</span></div>
+                        <span class="badge-pass" data-i18n-key="badge_passed">Lab Baseline: 13/14 Passed</span>
                     </div>
                     <ul class="audit-list">
                         <li class="audit-item"><div class="audit-left"><i data-lucide="check" style="color:var(--success);width:16px;"></i><span>CIS 1.1: S3 Bucket Versioning & AES-256</span></div><span class="badge-pass">PASS</span></li>
@@ -470,14 +470,14 @@ cat << 'EOF' > /var/www/html/index.html
                 <!-- Traffic Telemetry -->
                 <div class="aiops-box">
                     <div class="box-header">
-                        <div class="box-title"><i data-lucide="activity" style="color:var(--accent)"></i> <span data-i18n-key="traffic_box_title">VPC Flow Logs Telemetry</span></div>
-                        <span class="badge-pass">98.4% ACCEPT</span>
+                        <div class="box-title"><i data-lucide="activity" style="color:var(--accent)"></i> <span data-i18n-key="traffic_box_title">VPC Flow Logs (Baseline Snapshot)</span></div>
+                        <span class="badge-pass" data-i18n-key="traffic_badge">Lab Baseline: 98.4% ACCEPT</span>
                     </div>
                     <div style="font-size:12px;color:var(--text-muted);display:flex;justify-content:space-between;">
                         <span>ACCEPT: 98.4%</span><span>REJECT: 1.6%</span>
                     </div>
                     <div class="traffic-bar"><div class="traffic-fill"></div></div>
-                    <div style="font-size:13px;font-weight:600;margin-bottom:8px;" data-i18n-key="top_talkers_title">Top Internal / External Talkers:</div>
+                    <div style="font-size:13px;font-weight:600;margin-bottom:8px;" data-i18n-key="top_talkers_title">Baseline Traffic Snapshot (Reference):</div>
                     <div class="talker-row"><span class="mono">10.0.1.50 (Web EC2)</span><span style="color:var(--success)">45,210 pkts (ACCEPT)</span></div>
                     <div class="talker-row"><span class="mono">10.0.2.120 (App EC2)</span><span style="color:var(--success)">38,400 pkts (ACCEPT)</span></div>
                     <div class="talker-row"><span class="mono">198.51.100.24 (Public)</span><span style="color:var(--success)">12,150 pkts (ACCEPT)</span></div>
@@ -510,7 +510,7 @@ cat << 'EOF' > /var/www/html/index.html
                     <div class="loop-step">
                         <div class="step-num">Step 04</div>
                         <div class="step-title" data-i18n-key="step4_title">Admin PR Review</div>
-                        <div class="step-desc" data-i18n-key="step4_desc">GitHub Actions validates plan & checkov. Admin reviews and merges PR to auto-apply fix.</div>
+                        <div class="step-desc" data-i18n-key="step4_desc">GitHub Actions validates plan, Trivy &amp; Blast Radius Gatekeeper. Admin reviews and merges PR to auto-apply fix.</div>
                     </div>
                 </div>
             </div>
@@ -578,14 +578,14 @@ cat << 'EOF' > /var/www/html/index.html
                 p3_name: "Cloud Orchestrator", p3_desc: "Automated IaC provisioning with state locking and strict security baselines.",
                 t2_title: "AIOps Telemetry & CIS Monitoring", t2_subtitle: "Automated compliance scanner, traffic telemetry, and closed-loop auto-remediation.",
                 t2_badge: "Engine Active (15m Interval)",
-                m_cis: "CIS Compliance Score", m_accept: "Traffic ACCEPT Rate", m_mttr: "MTTR (Auto PR Remediation)", m_arch: "Lambda Python Architecture",
-                cis_box_title: "CIS Benchmark Control Audit", badge_passed: "13 / 14 Passed",
-                traffic_box_title: "VPC Flow Logs Telemetry", top_talkers_title: "Top Internal / External Talkers:",
+                m_cis: "CIS Compliance (Baseline)", m_accept: "Traffic ACCEPT (Baseline)", m_mttr: "MTTR (Auto PR Remediation)", m_arch: "Lambda Python Architecture",
+                cis_box_title: "CIS Benchmark Audit (Baseline)", badge_passed: "Lab Baseline: 13/14 Passed",
+                traffic_box_title: "VPC Flow Logs (Baseline Snapshot)", traffic_badge: "Lab Baseline: 98.4% ACCEPT", top_talkers_title: "Baseline Traffic Snapshot (Reference):",
                 loop_title: "AIOps Closed-Loop Remediation Architecture",
                 step1_title: "Telemetry Trigger", step1_desc: "EventBridge captures CloudWatch alerts or triggers scheduled 15m compliance scans.",
                 step2_title: "AIOps Analyzer", step2_desc: "Zero-dependency Lambda inspects Ingress rules and flags CIS violations into JSON IncidentPayload.",
                 step3_title: "LLM Auto-IaC", step3_desc: "Generative AI synthesizes Terraform patch & detailed PR markdown justification.",
-                step4_title: "Admin PR Review", step4_desc: "GitHub Actions validates plan & checkov. Admin reviews and merges PR to auto-apply fix.",
+                step4_title: "Admin PR Review", step4_desc: "GitHub Actions validates plan, Trivy & Blast Radius Gatekeeper. Admin reviews and merges PR to auto-apply fix.",
                 t3_title: "Architecture Governance & FinOps", t3_subtitle: "Zero-waste on-demand cloud infrastructure and GitOps pipeline policies.",
                 finops_card_title: "FinOps On-Demand ($0 Idle)",
                 finops_card_desc: "NAT Gateway (~$32.40/mo) and EC2 instances default to disabled via Terraform variables. Enabled strictly on-demand during live labs.",
@@ -608,14 +608,14 @@ cat << 'EOF' > /var/www/html/index.html
                 p3_name: "Điều Phối Đám Mây", p3_desc: "Tự động hóa cấp phát IaC với cơ chế khóa state và tuân thủ an ninh nghiêm ngặt.",
                 t2_title: "AIOps Telemetry & Giám Sát CIS", t2_subtitle: "Bộ quét đối soát tuân thủ tự động, telemetry traffic và cơ chế closed-loop tự vá lỗi.",
                 t2_badge: "Engine Đang Chạy (Chu kỳ 15p)",
-                m_cis: "Điểm Tuân Thủ CIS", m_accept: "Tỷ Lệ Traffic ACCEPT", m_mttr: "MTTR (Thời Gian Tự Sửa Lỗi)", m_arch: "Kiến Trúc Lambda Python",
-                cis_box_title: "Đối Soát Tiêu Chuẩn CIS Benchmark", badge_passed: "13 / 14 Đạt Chuẩn",
-                traffic_box_title: "Telemetry Từ VPC Flow Logs", top_talkers_title: "Các Địa Chỉ IP Traffic Cao Nhất:",
+                m_cis: "Tuân Thủ CIS (Baseline)", m_accept: "Traffic ACCEPT (Baseline)", m_mttr: "MTTR (Tự Vá Lỗi qua PR)", m_arch: "Kiến Trúc Lambda Python",
+                cis_box_title: "Đối Soát CIS Benchmark (Baseline)", badge_passed: "Lab Baseline: 13/14 Đạt",
+                traffic_box_title: "VPC Flow Logs (Mẫu Baseline)", traffic_badge: "Baseline: 98.4% ACCEPT", top_talkers_title: "Mẫu Traffic Baseline Tham Chiếu:",
                 loop_title: "Kiến Trúc Vòng Lặp Tự Vá Lỗi AIOps (Closed-Loop)",
                 step1_title: "Kích Hoạt Telemetry", step1_desc: "EventBridge nhận diện cảnh báo CloudWatch hoặc quét định kỳ mỗi 15 phút.",
                 step2_title: "AIOps Analyzer", step2_desc: "Lambda zero-dependency quét Security Groups và xuất lỗi thành JSON IncidentPayload.",
                 step3_title: "LLM Auto-IaC", step3_desc: "Generative AI suy luận sinh bản vá Terraform và nội dung giải trình PR tự động.",
-                step4_title: "Admin Phê Duyệt PR", step4_desc: "GitHub Actions kiểm tra checkov và plan. Admin duyệt merge PR để tự động apply bản vá.",
+                step4_title: "Admin Phê Duyệt PR", step4_desc: "GitHub Actions kiểm tra Trivy, Blast Radius Gatekeeper và plan. Admin duyệt merge PR để tự động apply bản vá.",
                 t3_title: "Quản Trị Kiến Trúc & FinOps", t3_subtitle: "Chính sách hạ tầng đám mây theo yêu cầu tối ưu chi phí và quy trình GitOps.",
                 finops_card_title: "FinOps On-Demand ($0 Nhàn Rỗi)",
                 finops_card_desc: "NAT Gateway (~$32.40/tháng) và máy chủ EC2 mặc định tắt bằng biến Terraform. Chỉ bật lên khi diễn tập lab.",
@@ -668,7 +668,7 @@ cat << 'EOF' > /var/www/html/index.html
         const modalData = {
             1: { title: "Security Gateway", desc: "Enterprise edge defense system with deep packet inspection and zero-trust policy enforcement.", feats: ["Zero Inbound Management Ports", "IAM Identity-Based Access", "TLS 1.3 End-to-End Encryption"] },
             2: { title: "Data Lake Analytics", desc: "Centralized telemetry repository aggregating VPC Flow Logs, CloudWatch events, and audit metrics.", feats: ["Sub-second log retrieval", "Automated anomaly detection", "Partitioned S3 storage"] },
-            3: { title: "Cloud Orchestrator", desc: "Automated GitOps pipeline with 3-tier guardrails, checkov security scanning, and S3 native state lock.", feats: ["Terraform v1.17+ S3 Lockfile", "GitHub OIDC STS authentication", "Human-in-the-Loop review gates"] }
+            3: { title: "Cloud Orchestrator", desc: "Automated GitOps pipeline with 3-tier guardrails, Trivy & Blast Radius Gatekeeper, and S3 native state lock.", feats: ["Terraform v1.17+ S3 Lockfile", "GitHub OIDC STS authentication", "Human-in-the-Loop review gates"] }
         };
 
         function openModal(id) {
