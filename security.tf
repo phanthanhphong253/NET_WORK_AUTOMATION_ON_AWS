@@ -28,7 +28,17 @@ resource "aws_security_group" "web_sg" {
     #trivy:ignore:AVD-AWS-0107
     cidr_blocks = ["0.0.0.0/0"]
   }
-
+  # test sự cố port 22
+  #--------------------------------------------
+    ingress {
+    description = "Allow public HTTPS traffic to web showcase"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    #trivy:ignore:AVD-AWS-0107
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  #-------------------------------------------
   # Cho phép ra ngoài Internet (Egress) cho OS packages và AWS SSM
   egress {
     description = "Allow outbound traffic for OS updates and AWS SSM API"
