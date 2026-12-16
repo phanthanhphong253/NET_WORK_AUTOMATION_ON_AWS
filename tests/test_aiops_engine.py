@@ -252,6 +252,105 @@ class TestGeminiRemediationGenerator(unittest.TestCase):
                 current_tf_content=SAMPLE_SECURITY_TF_VULN,
             )
 
+    @patch("generator.time.sleep")
+    @patch("generator.urllib.request.urlopen")
+    def test_retry_succeeds_after_transient_503(self, mock_urlopen, mock_sleep):
+        http_503 = urllib.error.HTTPError(
+            url="https://generativelanguage.googleapis.com/v1beta/models/test",
+            code=503,
+            msg="Service Unavailable",
+            hdrs=None,
+            fp=io.BytesIO(b'{"error": {"message": "overloaded"}}'),
+        )
+        llm_json = {
+            "has_code_fix": True,
+            "patched_hcl": SAMPLE_SECURITY_TF_CLEAN,
+            "pr_title": "AutoFix",
+            "explanation_markdown": "Recovered after retry.",
+        }
+        mock_urlopen.side_effect = [
+            http_503,
+            _mock_http_response(
+                {"candidates": [{"content": {"parts": [{"text": json.dumps(llm_json)}]}}]}
+            ),
+        ]
+
+        gen = GeminiRemediationGenerator(
+            api_key="direct-key",
+            model="gemini-3.5-flash-lite",
+            max_retries=3,
+            retry_backoff_seconds=1.5,
+        )
+        result = gen.generate_remediation(
+            violations=[{"resource_id": "sg-vuln", "violating_port": 22}],
+            current_tf_content=SAMPLE_SECURITY_TF_VULN,
+        )
+
+        self.assertTrue(result["has_code_fix"])
+        self.assertEqual(mock_urlopen.call_count, 2)
+        mock_sleep.assert_called_once_with(1.5)
+
+    @patch("generator.time.sleep")
+    @patch("generator.urllib.request.urlopen")
+    def test_exhausted_503_raises_after_exponential_backoff(
+        self, mock_urlopen, mock_sleep
+    ):
+        def _make_503():
+            return urllib.error.HTTPError(
+                url="https://generativelanguage.googleapis.com/v1beta/models/primary",
+                code=503,
+                msg="Service Unavailable",
+                hdrs=None,
+                fp=io.BytesIO(b'{"error": {"message": "overloaded"}}'),
+            )
+
+        mock_urlopen.side_effect = [_make_503(), _make_503(), _make_503()]
+
+        gen = GeminiRemediationGenerator(
+            api_key="direct-key",
+            model="gemini-3.5-flash-lite",
+            max_retries=3,
+            retry_backoff_seconds=1.0,
+        )
+        with self.assertRaises(RuntimeError):
+            gen.generate_remediation(
+                violations=[{"resource_id": "sg-vuln", "violating_port": 22}],
+                current_tf_content=SAMPLE_SECURITY_TF_VULN,
+            )
+
+        self.assertEqual(mock_urlopen.call_count, 3)
+        self.assertEqual(
+            [call.args[0] for call in mock_sleep.call_args_list],
+            [1.0, 2.0],
+        )
+
+    @patch("generator.time.sleep")
+    @patch("generator.urllib.request.urlopen")
+    def test_non_retryable_400_fails_immediately(self, mock_urlopen, mock_sleep):
+        http_400 = urllib.error.HTTPError(
+            url="https://generativelanguage.googleapis.com/v1beta/models/primary",
+            code=400,
+            msg="Bad Request",
+            hdrs=None,
+            fp=io.BytesIO(b'{"error": {"message": "invalid argument"}}'),
+        )
+        mock_urlopen.side_effect = [http_400]
+
+        gen = GeminiRemediationGenerator(
+            api_key="direct-key",
+            model="gemini-3.5-flash-lite",
+            max_retries=3,
+            retry_backoff_seconds=1.0,
+        )
+        with self.assertRaises(RuntimeError):
+            gen.generate_remediation(
+                violations=[{"resource_id": "sg-vuln", "violating_port": 22}],
+                current_tf_content=SAMPLE_SECURITY_TF_VULN,
+            )
+
+        self.assertEqual(mock_urlopen.call_count, 1)
+        mock_sleep.assert_not_called()
+
 
 class TestGitHubPRDispatcher(unittest.TestCase):
     @patch("github_client.urllib.request.urlopen")

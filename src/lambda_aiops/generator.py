@@ -6,6 +6,7 @@ Zero-dependency implementation using Python standard library (urllib) and boto3 
 import json
 import logging
 import os
+import time
 import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional
@@ -18,6 +19,7 @@ DEFAULT_PR_TITLE = (
     "[AIOps-AutoFix] Thu hồi cổng nhạy cảm 0.0.0.0/0 và bảo vệ máy chủ qua AWS SSM"
 )
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+RETRYABLE_HTTP_STATUS_CODES = {429, 500, 502, 503, 504}
 
 
 class GeminiRemediationGenerator:
@@ -29,13 +31,17 @@ class GeminiRemediationGenerator:
         api_key: Optional[str] = None,
         model: Optional[str] = None,
         ssm_param_name: str = "/aiops/llm_key",
-        timeout_seconds: int = 30,
+        timeout_seconds: int = 20,
+        max_retries: int = 3,
+        retry_backoff_seconds: float = 2.0,
     ) -> None:
         self.ssm = ssm_client
         self._api_key = api_key
         self.model = model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
         self.ssm_param_name = ssm_param_name
         self.timeout_seconds = timeout_seconds
+        self.max_retries = max(1, max_retries)
+        self.retry_backoff_seconds = max(0.0, retry_backoff_seconds)
 
     def _get_api_key(self) -> str:
         """Retrieves and caches the Gemini API key from SSM Parameter Store."""
@@ -147,27 +153,13 @@ Return ONLY a single valid JSON object with exactly these keys:
             "explanation_markdown": explanation,
         }
 
-    def generate_remediation(
+    def _call_model_with_retry(
         self,
-        violations: List[Dict[str, Any]],
-        current_tf_content: str,
-        file_path: str = "security.tf",
+        body: bytes,
+        api_key: str,
     ) -> Dict[str, Any]:
-        """Calls Gemini API to generate a validated Terraform remediation payload."""
-        api_key = self._get_api_key()
-        prompt = self._build_prompt(violations, current_tf_content, file_path)
-
+        """Invokes the configured Gemini model endpoint with exponential backoff on transient errors."""
         url = f"{GEMINI_API_BASE}/{self.model}:generateContent"
-        body = json.dumps(
-            {
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {
-                    "temperature": 0.1,
-                    "responseMimeType": "application/json",
-                },
-            }
-        ).encode("utf-8")
-
         req = urllib.request.Request(
             url=url,
             data=body,
@@ -178,16 +170,71 @@ Return ONLY a single valid JSON object with exactly these keys:
             method="POST",
         )
 
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
-                raw_payload = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as err:
-            err_body = err.read().decode("utf-8", errors="replace")
-            logger.error("Gemini API HTTP %s: %s", err.code, err_body)
-            raise RuntimeError(f"Gemini API error ({err.code}): {err_body}") from err
-        except urllib.error.URLError as err:
-            logger.error("Gemini API network error: %s", err.reason)
-            raise RuntimeError(f"Gemini API connection failed: {err.reason}") from err
+        last_err: Optional[Exception] = None
+        for attempt in range(1, self.max_retries + 1):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
+                    return json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as err:
+                err_body = err.read().decode("utf-8", errors="replace")
+                last_err = RuntimeError(
+                    f"Gemini API error ({err.code}) on {self.model}: {err_body}"
+                )
+                if err.code not in RETRYABLE_HTTP_STATUS_CODES:
+                    logger.error(
+                        "Gemini API non-retryable HTTP %s on %s: %s",
+                        err.code,
+                        self.model,
+                        err_body,
+                    )
+                    raise last_err from err
+                logger.warning(
+                    "Gemini API transient HTTP %s on %s (attempt %d/%d): %s",
+                    err.code,
+                    self.model,
+                    attempt,
+                    self.max_retries,
+                    err_body,
+                )
+            except urllib.error.URLError as err:
+                last_err = RuntimeError(
+                    f"Gemini API connection failed on {self.model}: {err.reason}"
+                )
+                logger.warning(
+                    "Gemini API network error on %s (attempt %d/%d): %s",
+                    self.model,
+                    attempt,
+                    self.max_retries,
+                    err.reason,
+                )
+
+            if attempt < self.max_retries and self.retry_backoff_seconds > 0:
+                delay = self.retry_backoff_seconds * (2 ** (attempt - 1))
+                time.sleep(delay)
+
+        raise last_err or RuntimeError("Gemini API failed with unknown error.")
+
+    def generate_remediation(
+        self,
+        violations: List[Dict[str, Any]],
+        current_tf_content: str,
+        file_path: str = "security.tf",
+    ) -> Dict[str, Any]:
+        """Calls Gemini API to generate a validated Terraform remediation payload."""
+        api_key = self._get_api_key()
+        prompt = self._build_prompt(violations, current_tf_content, file_path)
+
+        body = json.dumps(
+            {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "temperature": 0.1,
+                    "responseMimeType": "application/json",
+                },
+            }
+        ).encode("utf-8")
+
+        raw_payload = self._call_model_with_retry(body=body, api_key=api_key)
 
         candidates = raw_payload.get("candidates", [])
         if not candidates:
