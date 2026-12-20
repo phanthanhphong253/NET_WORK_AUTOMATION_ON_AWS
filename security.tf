@@ -18,7 +18,7 @@ resource "aws_security_group" "web_sg" {
     #trivy:ignore:AVD-AWS-0107
     cidr_blocks = ["0.0.0.0/0"]
   }
-  
+
   # Cho phép ra ngoài Internet (Egress) cho OS packages và AWS SSM
   egress {
     description = "Allow outbound traffic for OS updates and AWS SSM API"
@@ -28,10 +28,12 @@ resource "aws_security_group" "web_sg" {
     #trivy:ignore:AVD-AWS-0104
     cidr_blocks = ["0.0.0.0/0"]
   }
+
   tags = {
     Name = "${var.vpc_name}-web-sg"
   }
 }
+
 # 2. Security Group cho App Server (Internal Only - Zero Trust)
 resource "aws_security_group" "app_sg" {
   name        = "app-server-sg"
