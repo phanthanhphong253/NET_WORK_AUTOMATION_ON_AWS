@@ -379,6 +379,82 @@ class TestGeminiRemediationGenerator(unittest.TestCase):
         self.assertIn("AuthorizeSecurityGroupIngress", prompt)
         self.assertIn("198.51.100.7", prompt)
         self.assertIn('"fast_path_revoked": true', prompt)
+        self.assertIn("terraform fmt", prompt)
+
+    def test_normalize_hcl_formatting_fixes_blank_spaces_indent_and_alignment(self):
+        messy_hcl = (
+            'resource "aws_security_group" "web_sg" {\r\n'
+            '\tname="web-server-sg"\r\n'
+            '   description = "Allow HTTPS"\r\n'
+            'vpc_id=aws_vpc.main_network.id\r\n'
+            "\r\n"
+            "\r\n"
+            "  ingress {\r\n"
+            '      description="HTTPS"\r\n'
+            "    from_port=443\r\n"
+            "    to_port = 443\r\n"
+            '    protocol = "tcp" # web tls\r\n'
+            "    #trivy:ignore:AVD-AWS-0107\r\n"
+            '    cidr_blocks = ["0.0.0.0/0"]\r\n'
+            "  }\r\n"
+            "  \r\n"
+            "  tags = {\r\n"
+            '   Name = "${var.vpc_name}-web-sg"\r\n'
+            "  }\r\n"
+            "}"
+        )
+
+        normalized = GeminiRemediationGenerator._normalize_hcl_formatting(messy_hcl)
+        expected = (
+            'resource "aws_security_group" "web_sg" {\n'
+            '  name        = "web-server-sg"\n'
+            '  description = "Allow HTTPS"\n'
+            "  vpc_id      = aws_vpc.main_network.id\n"
+            "\n"
+            "  ingress {\n"
+            '    description = "HTTPS"\n'
+            "    from_port   = 443\n"
+            "    to_port     = 443\n"
+            '    protocol    = "tcp" # web tls\n'
+            "    #trivy:ignore:AVD-AWS-0107\n"
+            '    cidr_blocks = ["0.0.0.0/0"]\n'
+            "  }\n"
+            "\n"
+            "  tags = {\n"
+            '    Name = "${var.vpc_name}-web-sg"\n'
+            "  }\n"
+            "}\n"
+        )
+        self.assertEqual(normalized, expected)
+
+    def test_validate_result_normalizes_whitespace_only_blank_lines(self):
+        # Reproduce the exact PR #31 formatting failure: trailing spaces on a blank line.
+        pr31_like_hcl = SAMPLE_SECURITY_TF_CLEAN.replace("\n\n  egress", "\n  \n  egress")
+        validated = GeminiRemediationGenerator._validate_result(
+            result={
+                "has_code_fix": True,
+                "patched_hcl": pr31_like_hcl,
+                "pr_title": "AutoFix",
+                "explanation_markdown": "Removed port 22.",
+            },
+            current_tf_content=SAMPLE_SECURITY_TF_VULN,
+        )
+        self.assertNotIn("\n  \n", validated["patched_hcl"])
+        self.assertTrue(validated["patched_hcl"].endswith("\n"))
+        self.assertFalse(validated["patched_hcl"].endswith("\n\n"))
+
+    def test_validate_result_rejects_formatting_only_change(self):
+        reformatted_only = SAMPLE_SECURITY_TF_VULN.replace("\n\n", "\n  \n")
+        with self.assertRaises(ValueError):
+            GeminiRemediationGenerator._validate_result(
+                result={
+                    "has_code_fix": True,
+                    "patched_hcl": reformatted_only,
+                    "pr_title": "NoOp",
+                    "explanation_markdown": "Whitespace only.",
+                },
+                current_tf_content=SAMPLE_SECURITY_TF_VULN,
+            )
 
 
 class TestGitHubPRDispatcher(unittest.TestCase):
