@@ -31,7 +31,16 @@ except ModuleNotFoundError:
 
     sys.modules.setdefault("boto3", MagicMock())
     _botocore_exc = types.ModuleType("botocore.exceptions")
-    _botocore_exc.ClientError = type("ClientError", (Exception,), {})
+
+    class ClientError(Exception):
+        def __init__(self, error_response=None, operation_name=""):
+            error_response = error_response or {}
+            msg = error_response.get("Error", {}).get("Message", "") if isinstance(error_response, dict) else str(error_response)
+            super().__init__(msg)
+            self.response = error_response
+            self.operation_name = operation_name
+
+    _botocore_exc.ClientError = ClientError
     _botocore = types.ModuleType("botocore")
     _botocore.exceptions = _botocore_exc
     sys.modules.setdefault("botocore", _botocore)
