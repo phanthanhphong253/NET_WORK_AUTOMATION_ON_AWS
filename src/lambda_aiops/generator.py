@@ -9,9 +9,11 @@ import os
 import time
 import urllib.error
 import urllib.request
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 import boto3
+
+from analyzer import parse_allowed_public_ports
 
 logger = logging.getLogger(__name__)
 
@@ -65,12 +67,36 @@ class GeminiRemediationGenerator:
         violations: List[Dict[str, Any]],
         current_tf_content: str,
         file_path: str,
+        incident_context: Optional[Dict[str, Any]] = None,
+        allowed_public_ports: Optional[Iterable[int]] = None,
     ) -> str:
         """Builds a strict Prompt Contract enforcing JSON output and safe HCL patching."""
         violations_json = json.dumps(violations, indent=2, ensure_ascii=False)
+        ports = sorted(
+            {int(p) for p in allowed_public_ports}
+            if allowed_public_ports is not None
+            else parse_allowed_public_ports()
+        )
+        ports_desc = (
+            ", ".join(str(p) for p in ports)
+            if ports
+            else "NONE (strict default-deny)"
+        )
+        context_section = ""
+        if incident_context:
+            context_json = json.dumps(incident_context, indent=2, ensure_ascii=False)
+            context_section = (
+                f"\nINCIDENT CONTEXT (CLOUDTRAIL & FAST PATH CONTAINMENT):\n"
+                f"{context_json}\n"
+            )
+
         return f"""You are a Senior AWS Cloud Security & Terraform Engineer.
 Your task is to analyze CIS AWS Foundations security group violations and produce a minimal, safe Terraform HCL remediation for `{file_path}`.
 
+ZERO-TRUST PER-SG PUBLIC PORT WHITELIST:
+- `web-server-sg`: ONLY allowed public ingress port(s): [{ports_desc}]. Every other port (including HTTP port 80 if not listed) or `-1` all-traffic exposed to broad public CIDR (`0.0.0.0/0`, `::/0`, or split-CIDR) is non-compliant and MUST be removed.
+- `app-server-sg` and ALL other security groups: empty whitelist `[]` — NO public ingress is allowed.
+{context_section}
 DETECTED VIOLATIONS (JSON):
 {violations_json}
 
@@ -80,19 +106,19 @@ CURRENT `{file_path}` ON `main`:
 ```
 
 STRICT RULES:
-1. Inspect whether `{file_path}` actually defines any non-compliant public ingress rule (`0.0.0.0/0` or `::/0` exposing ports 22, 3389, 3306, 5432, 1433, or `-1` all traffic) matching the violations.
+1. Inspect whether `{file_path}` actually defines any non-compliant public ingress rule outside the per-SG whitelist above matching the violations.
 2. CASE A — IaC Misconfiguration exists in `{file_path}`:
    - Set `"has_code_fix": true`.
    - In `"patched_hcl"`, return the COMPLETE updated `{file_path}` content with ONLY the violating public ingress block(s) removed.
-   - Preserve all legitimate rules (such as HTTP port 80, HTTPS port 443, all egress blocks), resource names, tags, and comments.
+   - Preserve ONLY explicitly whitelisted rules for `web-server-sg` (port(s): [{ports_desc}]), all egress blocks, resource names, tags, and comments.
    - Never delete an `aws_security_group` resource block itself.
 3. CASE B — Out-of-Band Runtime Drift (`{file_path}` is already compliant and does NOT contain the violating rule):
    - Set `"has_code_fix": false` and `"patched_hcl": ""`.
    - Do NOT invent or alter HCL code unnecessarily.
-   - In `"explanation_markdown"`, explain clearly that this is an Out-of-Band Drift on AWS and recommend running `terraform apply` from `main` or revoking the rule on AWS, while reminding administrators to use AWS Systems Manager (SSM) Session Manager.
+   - In `"explanation_markdown"`, explain clearly that this is an Out-of-Band Drift on AWS and recommend running `terraform apply` from `main` or confirming the rule is revoked, while reminding administrators to use AWS Systems Manager (SSM) Session Manager.
 4. `"pr_title"` must be concise; if fixing public sensitive ports, use:
    "{DEFAULT_PR_TITLE}"
-5. `"explanation_markdown"` should be written clearly in Vietnamese + technical English terms, citing the CIS benchmark, affected Security Group ID/port, and why AWS SSM replaces direct SSH/RDP access.
+5. `"explanation_markdown"` should be written clearly in Vietnamese + technical English terms, citing the CIS benchmark, affected Security Group ID/port, CloudTrail RCA (`event_name`, `actor`, `source_ip`, and `fast_path_revoked` status when provided), and why AWS SSM replaces direct SSH/RDP access.
 
 Return ONLY a single valid JSON object with exactly these keys:
 {{
@@ -219,10 +245,18 @@ Return ONLY a single valid JSON object with exactly these keys:
         violations: List[Dict[str, Any]],
         current_tf_content: str,
         file_path: str = "security.tf",
+        incident_context: Optional[Dict[str, Any]] = None,
+        allowed_public_ports: Optional[Iterable[int]] = None,
     ) -> Dict[str, Any]:
         """Calls Gemini API to generate a validated Terraform remediation payload."""
         api_key = self._get_api_key()
-        prompt = self._build_prompt(violations, current_tf_content, file_path)
+        prompt = self._build_prompt(
+            violations=violations,
+            current_tf_content=current_tf_content,
+            file_path=file_path,
+            incident_context=incident_context,
+            allowed_public_ports=allowed_public_ports,
+        )
 
         body = json.dumps(
             {

@@ -9,16 +9,6 @@ resource "aws_security_group" "web_sg" {
   description = "Allow inbound HTTP/HTTPS traffic and outbound management via SSM"
   vpc_id      = aws_vpc.main_network.id
 
-  # Cho phép HTTP (Port 80)
-  ingress {
-    description = "Allow public HTTP traffic to web showcase"
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    #trivy:ignore:AVD-AWS-0107
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
   # Cho phép HTTPS (Port 443) - Chống timeout khi trình duyệt tự động nâng cấp HTTPS
   ingress {
     description = "Allow public HTTPS traffic to web showcase"
