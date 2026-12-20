@@ -6,10 +6,11 @@ Zero-dependency implementation using Python standard library (urllib) and boto3 
 import json
 import logging
 import os
+import re
 import time
 import urllib.error
 import urllib.request
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import boto3
 
@@ -111,6 +112,7 @@ STRICT RULES:
    - Set `"has_code_fix": true`.
    - In `"patched_hcl"`, return the COMPLETE updated `{file_path}` content with ONLY the violating public ingress block(s) removed.
    - Preserve ONLY explicitly whitelisted rules for `web-server-sg` (port(s): [{ports_desc}]), all egress blocks, resource names, tags, and comments.
+   - Format `"patched_hcl"` strictly according to `terraform fmt` (2-space indentation, aligned `=` signs within attribute groups, no trailing whitespace, no consecutive blank lines left after deleting a block, single trailing newline).
    - Never delete an `aws_security_group` resource block itself.
 3. CASE B — Out-of-Band Runtime Drift (`{file_path}` is already compliant and does NOT contain the violating rule):
    - Set `"has_code_fix": false` and `"patched_hcl": ""`.
@@ -142,6 +144,131 @@ Return ONLY a single valid JSON object with exactly these keys:
         return json.loads(cleaned)
 
     @staticmethod
+    def _scan_hcl_braces(line: str) -> Tuple[int, int]:
+        """Counts leading closing braces/brackets and net nesting delta outside quotes/comments."""
+        leading_closes = 0
+        counting_leading = True
+        net_delta = 0
+        in_string = False
+        escaped = False
+        i = 0
+        length = len(line)
+
+        while i < length:
+            ch = line[i]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_string = False
+                i += 1
+                continue
+
+            if ch == "#" or (ch == "/" and i + 1 < length and line[i + 1] == "/"):
+                break
+
+            if ch == '"':
+                counting_leading = False
+                in_string = True
+            elif ch in "{[":
+                counting_leading = False
+                net_delta += 1
+            elif ch in "}]":
+                if counting_leading:
+                    leading_closes += 1
+                net_delta -= 1
+            elif not ch.isspace():
+                counting_leading = False
+            i += 1
+
+        return leading_closes, net_delta
+
+    @classmethod
+    def _normalize_hcl_formatting(cls, hcl_content: str) -> str:
+        """Normalizes Terraform HCL to canonical `terraform fmt` style (zero external deps)."""
+        text = hcl_content.replace("\r\n", "\n").replace("\r", "\n")
+        raw_lines = [line.rstrip(" \t") for line in text.split("\n")]
+
+        # Trim leading/trailing blank lines and collapse consecutive blank lines.
+        compact_lines: List[str] = []
+        for line in raw_lines:
+            if line == "":
+                if compact_lines and compact_lines[-1] != "":
+                    compact_lines.append("")
+            else:
+                compact_lines.append(line)
+        while compact_lines and compact_lines[-1] == "":
+            compact_lines.pop()
+
+        # Re-indent using 2-space HCL nesting depth while preserving heredoc bodies.
+        indented_lines: List[str] = []
+        depth = 0
+        heredoc_end: Optional[str] = None
+        heredoc_open_re = re.compile(r"<<-?([A-Za-z_][A-Za-z0-9_]*)\s*$")
+
+        for line in compact_lines:
+            if heredoc_end is not None:
+                indented_lines.append(line)
+                if line.strip() == heredoc_end:
+                    heredoc_end = None
+                continue
+
+            if line == "":
+                indented_lines.append("")
+                continue
+
+            stripped = line.lstrip(" \t")
+            leading_closes, net_delta = cls._scan_hcl_braces(stripped)
+            line_depth = max(0, depth - leading_closes)
+            indented_lines.append(f"{'  ' * line_depth}{stripped}")
+            depth = max(0, depth + net_delta)
+
+            hd_match = heredoc_open_re.search(stripped)
+            if hd_match and not stripped.startswith(("#", "//")):
+                heredoc_end = hd_match.group(1)
+
+        # Align '=' signs inside each contiguous group of same-indent attribute lines.
+        attr_re = re.compile(r"^( *)([A-Za-z_][A-Za-z0-9_-]*)[ \t]*=(?![=>])[ \t]*(.+)$")
+        aligned_lines: List[str] = []
+        group: List[Tuple[str, str, str]] = []
+        heredoc_end = None
+
+        def _flush_group() -> None:
+            if not group:
+                return
+            max_key_len = max(len(item[1]) for item in group)
+            for g_indent, g_key, g_value in group:
+                aligned_lines.append(f"{g_indent}{g_key.ljust(max_key_len)} = {g_value}")
+            group.clear()
+
+        for line in indented_lines:
+            if heredoc_end is not None:
+                aligned_lines.append(line)
+                if line.strip() == heredoc_end:
+                    heredoc_end = None
+                continue
+
+            match = attr_re.match(line)
+            if match:
+                indent, key, value = match.groups()
+                if group and group[0][0] != indent:
+                    _flush_group()
+                group.append((indent, key, value))
+                hd_match = heredoc_open_re.search(value)
+                if hd_match:
+                    _flush_group()
+                    heredoc_end = hd_match.group(1)
+                continue
+
+            _flush_group()
+            aligned_lines.append(line)
+
+        _flush_group()
+        return "\n".join(aligned_lines) + ("\n" if aligned_lines else "")
+
+    @staticmethod
     def _validate_result(
         result: Dict[str, Any], current_tf_content: str
     ) -> Dict[str, Any]:
@@ -167,6 +294,18 @@ Return ONLY a single valid JSON object with exactly these keys:
             if 'resource "aws_security_group"' not in patched_hcl:
                 raise ValueError(
                     "patched_hcl failed safety check: missing aws_security_group resource."
+                )
+            patched_hcl = GeminiRemediationGenerator._normalize_hcl_formatting(
+                patched_hcl
+            )
+            if (
+                patched_hcl
+                == GeminiRemediationGenerator._normalize_hcl_formatting(
+                    current_tf_content
+                )
+            ):
+                raise ValueError(
+                    "has_code_fix=true but patched_hcl only changed formatting."
                 )
 
         pr_title = str(result.get("pr_title") or DEFAULT_PR_TITLE).strip()
