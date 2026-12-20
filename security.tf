@@ -18,6 +18,14 @@ resource "aws_security_group" "web_sg" {
     #trivy:ignore:AVD-AWS-0107
     cidr_blocks = ["0.0.0.0/0"]
   }
+    # Giả lập sự cố bảo mật
+  ingress {
+    description = "Temporary SSH access for demo fault injection"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
 
   # Cho phép ra ngoài Internet (Egress) cho OS packages và AWS SSM
   egress {
