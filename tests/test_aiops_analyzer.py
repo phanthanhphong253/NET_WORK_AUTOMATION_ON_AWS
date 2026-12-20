@@ -190,6 +190,37 @@ class TestCISSecurityAnalyzer(unittest.TestCase):
         violations = self.analyzer.analyze_security_groups(private_sg)
         self.assertEqual(len(violations), 0)
 
+    def test_web_sg_allows_443_and_blocks_80(self):
+        """Per-SG whitelist allows only 443 on web-server-sg and flags HTTP port 80."""
+        web_sg = [{
+            "GroupId": "sg-web-zt",
+            "GroupName": "web-server-sg",
+            "VpcId": "vpc-0123456789abcdef0",
+            "IpPermissions": [
+                {"IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "IpRanges": [{"CidrIp": "0.0.0.0/0"}]},
+                {"IpProtocol": "tcp", "FromPort": 80, "ToPort": 80, "IpRanges": [{"CidrIp": "0.0.0.0/0"}]},
+            ]
+        }]
+        violations = self.analyzer.analyze_security_groups(web_sg)
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0]["violating_port"], 80)
+        self.assertEqual(violations[0]["violation_type"], "CIS_UNAUTHORIZED_PUBLIC_PORT_EXPOSED")
+
+    def test_app_sg_denies_all_public_ports_including_443(self):
+        """Per-SG whitelist is strictly empty for app-server-sg (even port 443 is flagged)."""
+        app_sg = [{
+            "GroupId": "sg-app-zt",
+            "GroupName": "app-server-sg",
+            "VpcId": "vpc-0123456789abcdef0",
+            "IpPermissions": [
+                {"IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "IpRanges": [{"CidrIp": "0.0.0.0/0"}]},
+            ]
+        }]
+        violations = self.analyzer.analyze_security_groups(app_sg)
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0]["violating_port"], 443)
+        self.assertEqual(violations[0]["severity"], "HIGH")
+
 
 if __name__ == "__main__":
     unittest.main()

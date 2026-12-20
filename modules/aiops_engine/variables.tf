@@ -62,3 +62,21 @@ variable "auto_remediate" {
   type        = bool
   default     = true
 }
+
+variable "enable_auto_revoke" {
+  description = "Enable or disable Fast Path automatic EC2 Security Group ingress revocation"
+  type        = bool
+  default     = true
+}
+
+variable "enable_realtime_trigger" {
+  description = "Enable or disable EventBridge real-time CloudTrail trigger for SG ingress changes"
+  type        = bool
+  default     = true
+}
+
+variable "allowed_public_ports" {
+  description = "Comma-separated public ingress ports allowed on web-server-sg"
+  type        = string
+  default     = "443"
+}

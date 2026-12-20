@@ -31,7 +31,16 @@ except ModuleNotFoundError:
 
     sys.modules.setdefault("boto3", MagicMock())
     _botocore_exc = types.ModuleType("botocore.exceptions")
-    _botocore_exc.ClientError = type("ClientError", (Exception,), {})
+
+    class ClientError(Exception):
+        def __init__(self, error_response=None, operation_name=""):
+            error_response = error_response or {}
+            msg = error_response.get("Error", {}).get("Message", "") if isinstance(error_response, dict) else str(error_response)
+            super().__init__(msg)
+            self.response = error_response
+            self.operation_name = operation_name
+
+    _botocore_exc.ClientError = ClientError
     _botocore = types.ModuleType("botocore")
     _botocore.exceptions = _botocore_exc
     sys.modules.setdefault("botocore", _botocore)
@@ -138,11 +147,11 @@ class TestCISSecurityAnalyzer(unittest.TestCase):
         self.assertEqual(len(violations), 1)
         self.assertEqual(violations[0]["violating_port"], 22)
 
-    def test_allow_safe_http_https_ports(self):
+    def test_web_sg_allows_only_https_443_and_blocks_http_80(self):
         sample_sgs = [
             {
                 "GroupId": "sg-web-safe",
-                "GroupName": "web-alb-sg",
+                "GroupName": "web-server-sg",
                 "VpcId": "vpc-test",
                 "IpPermissions": [
                     {
@@ -163,7 +172,8 @@ class TestCISSecurityAnalyzer(unittest.TestCase):
             }
         ]
         violations = self.analyzer.analyze_security_groups(sample_sgs)
-        self.assertEqual(len(violations), 0)
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0]["violating_port"], 80)
 
 
 class TestAWSResourceCollector(unittest.TestCase):
@@ -351,6 +361,25 @@ class TestGeminiRemediationGenerator(unittest.TestCase):
         self.assertEqual(mock_urlopen.call_count, 1)
         mock_sleep.assert_not_called()
 
+    def test_build_prompt_uses_dynamic_allowed_ports_and_incident_context(self):
+        prompt = GeminiRemediationGenerator._build_prompt(
+            violations=[{"resource_id": "sg-web", "violating_port": 80}],
+            current_tf_content=SAMPLE_SECURITY_TF_VULN,
+            file_path="security.tf",
+            incident_context={
+                "event_name": "AuthorizeSecurityGroupIngress",
+                "actor": "arn:aws:iam::111122223333:user/dev",
+                "source_ip": "198.51.100.7",
+                "fast_path_revoked": True,
+            },
+            allowed_public_ports=[443],
+        )
+        self.assertIn("[443]", prompt)
+        self.assertNotIn("such as HTTP port 80", prompt)
+        self.assertIn("AuthorizeSecurityGroupIngress", prompt)
+        self.assertIn("198.51.100.7", prompt)
+        self.assertIn('"fast_path_revoked": true', prompt)
+
 
 class TestGitHubPRDispatcher(unittest.TestCase):
     @patch("github_client.urllib.request.urlopen")
@@ -410,11 +439,15 @@ class TestGitHubPRDispatcher(unittest.TestCase):
 class TestLambdaHandler(unittest.TestCase):
     @patch("lambda_function.github_client")
     @patch("lambda_function.generator")
+    @patch("lambda_function.notifier")
+    @patch("lambda_function.revoker")
     @patch("lambda_function.collector")
     @patch("lambda_function.analyzer")
     def test_lambda_handler_creates_pr_on_iac_violation(
-        self, mock_analyzer, mock_collector, mock_generator, mock_github
+        self, mock_analyzer, mock_collector, mock_revoker, mock_notifier, mock_generator, mock_github
     ):
+        mock_revoker.revoke_violations.return_value = {"resource_id": "sg-vuln", "status": "SKIPPED_NO_PERMISSIONS"}
+        mock_notifier.send_alert.return_value = {"resource_id": "sg-vuln", "status": "SKIPPED_NO_WEBHOOK"}
         mock_collector.get_security_groups.return_value = [{"GroupId": "sg-vuln"}]
         mock_analyzer.analyze_security_groups.return_value = [
             {
@@ -454,11 +487,15 @@ class TestLambdaHandler(unittest.TestCase):
 
     @patch("lambda_function.github_client")
     @patch("lambda_function.generator")
+    @patch("lambda_function.notifier")
+    @patch("lambda_function.revoker")
     @patch("lambda_function.collector")
     @patch("lambda_function.analyzer")
     def test_lambda_handler_idempotency_skips_llm_when_pr_open(
-        self, mock_analyzer, mock_collector, mock_generator, mock_github
+        self, mock_analyzer, mock_collector, mock_revoker, mock_notifier, mock_generator, mock_github
     ):
+        mock_revoker.revoke_violations.return_value = {"resource_id": "sg-vuln", "status": "SKIPPED_NO_PERMISSIONS"}
+        mock_notifier.send_alert.return_value = {"resource_id": "sg-vuln", "status": "SKIPPED_NO_WEBHOOK"}
         mock_collector.get_security_groups.return_value = [{"GroupId": "sg-vuln"}]
         mock_analyzer.analyze_security_groups.return_value = [
             {
@@ -483,11 +520,15 @@ class TestLambdaHandler(unittest.TestCase):
 
     @patch("lambda_function.github_client")
     @patch("lambda_function.generator")
+    @patch("lambda_function.notifier")
+    @patch("lambda_function.revoker")
     @patch("lambda_function.collector")
     @patch("lambda_function.analyzer")
     def test_lambda_handler_drift_only_skips_pr_creation(
-        self, mock_analyzer, mock_collector, mock_generator, mock_github
+        self, mock_analyzer, mock_collector, mock_revoker, mock_notifier, mock_generator, mock_github
     ):
+        mock_revoker.revoke_violations.return_value = {"resource_id": "sg-drift", "status": "SKIPPED_NO_PERMISSIONS"}
+        mock_notifier.send_alert.return_value = {"resource_id": "sg-drift", "status": "SKIPPED_NO_WEBHOOK"}
         mock_collector.get_security_groups.return_value = [{"GroupId": "sg-drift"}]
         mock_analyzer.analyze_security_groups.return_value = [
             {
