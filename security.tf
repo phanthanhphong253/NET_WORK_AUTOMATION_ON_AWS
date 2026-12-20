@@ -29,12 +29,12 @@ resource "aws_security_group" "web_sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  egress {
-    description = "Allow outbound traffic for OS updates and AWS SSM API"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1" # Tất cả các giao thức
-    #trivy:ignore:AVD-AWS-0104
+ # Giả lập sự cố bảo mật
+  ingress {
+    description = "Temporary SSH access for demo fault injection"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
   
