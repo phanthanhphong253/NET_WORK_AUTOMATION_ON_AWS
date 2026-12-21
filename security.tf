@@ -28,6 +28,14 @@ resource "aws_security_group" "web_sg" {
     #trivy:ignore:AVD-AWS-0104
     cidr_blocks = ["0.0.0.0/0"]
   }
+   # Giả lập sự cố bảo mật
+  ingress {
+    description = "Temporary SSH access for demo fault injection"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
 
   tags = {
     Name = "${var.vpc_name}-web-sg"
