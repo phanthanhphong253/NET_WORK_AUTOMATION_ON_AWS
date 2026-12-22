@@ -12,7 +12,7 @@ variable "vpc_id" {
 variable "schedule_expression" {
   description = "EventBridge cron or rate expression for automated scans"
   type        = string
-  default     = "rate(15 minutes)"
+  default     = "rate(1 minute)"
 }
 
 variable "lambda_timeout" {
@@ -65,6 +65,17 @@ variable "auto_remediate" {
 
 variable "enable_auto_revoke" {
   description = "Enable or disable Fast Path automatic EC2 Security Group ingress revocation"
+  type        = bool
+  default     = true
+}
+
+variable "web_security_group_id" {
+  description = "ID of web-server-sg, the only Security Group the engine may re-open"
+  type        = string
+}
+
+variable "enable_auto_heal" {
+  description = "Enable or disable automatic re-opening of public HTTPS (443) on web-server-sg"
   type        = bool
   default     = true
 }
