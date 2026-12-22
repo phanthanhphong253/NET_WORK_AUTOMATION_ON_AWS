@@ -361,16 +361,18 @@ Return ONLY a single valid JSON object with exactly these keys:
                     self.max_retries,
                     err_body,
                 )
-            except urllib.error.URLError as err:
+            except OSError as err:
+                # Read timeouts raise TimeoutError directly, not URLError.
+                reason = getattr(err, "reason", None) or err
                 last_err = RuntimeError(
-                    f"Gemini API connection failed on {self.model}: {err.reason}"
+                    f"Gemini API connection failed on {self.model}: {reason}"
                 )
                 logger.warning(
                     "Gemini API network error on %s (attempt %d/%d): %s",
                     self.model,
                     attempt,
                     self.max_retries,
-                    err.reason,
+                    reason,
                 )
 
             if attempt < self.max_retries and self.retry_backoff_seconds > 0:

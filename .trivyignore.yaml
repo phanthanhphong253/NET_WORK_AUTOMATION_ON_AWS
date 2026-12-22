@@ -7,3 +7,19 @@ misconfigurations:
     paths:
       - bootstrap/main.tf
     statement: "FinOps optimization: bootstrap state bucket uses SSE-S3 (AES256) instead of KMS CMK to keep baseline idle cost at $0/month."
+  - id: AWS-0132
+    paths:
+      - modules/aiops_engine/cloudtrail.tf
+    statement: "FinOps optimization: demo CloudTrail log bucket uses default SSE-S3 instead of KMS CMK to avoid monthly key cost."
+  - id: AVD-AWS-0132
+    paths:
+      - modules/aiops_engine/cloudtrail.tf
+    statement: "FinOps optimization: demo CloudTrail log bucket uses default SSE-S3 instead of KMS CMK to avoid monthly key cost."
+  - id: AWS-0015
+    paths:
+      - modules/aiops_engine/cloudtrail.tf
+    statement: "FinOps optimization: demo CloudTrail trail uses default SSE-S3 instead of KMS CMK to avoid monthly key cost."
+  - id: AVD-AWS-0015
+    paths:
+      - modules/aiops_engine/cloudtrail.tf
+    statement: "FinOps optimization: demo CloudTrail trail uses default SSE-S3 instead of KMS CMK to avoid monthly key cost."

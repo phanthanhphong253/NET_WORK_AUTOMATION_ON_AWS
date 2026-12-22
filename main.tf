@@ -52,6 +52,7 @@ module "aiops_engine" {
   count  = var.enable_aiops_engine ? 1 : 0
   source = "./modules/aiops_engine"
 
-  environment = var.environment
-  vpc_id      = aws_vpc.main_network.id
+  environment       = var.environment
+  vpc_id            = aws_vpc.main_network.id
+  enable_cloudtrail = var.enable_cloudtrail
 }

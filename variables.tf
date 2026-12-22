@@ -64,3 +64,9 @@ variable "enable_flow_logs" {
   type        = bool
   default     = false
 }
+
+variable "enable_cloudtrail" {
+  description = "Toggle for creating a CloudTrail trail (enable only if the AWS account has no trail yet)"
+  type        = bool
+  default     = false
+}

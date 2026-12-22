@@ -18,7 +18,7 @@ variable "schedule_expression" {
 variable "lambda_timeout" {
   description = "Timeout in seconds for Lambda function execution"
   type        = number
-  default     = 60
+  default     = 300 # Gemini tối đa ~66s mỗi SG (3 lần x 20s + chờ) cộng các lệnh gọi GitHub
 }
 
 variable "lambda_memory_size" {
@@ -73,6 +73,12 @@ variable "enable_realtime_trigger" {
   description = "Enable or disable EventBridge real-time CloudTrail trigger for SG ingress changes"
   type        = bool
   default     = true
+}
+
+variable "enable_cloudtrail" {
+  description = "Create a CloudTrail trail for the real-time trigger. Enable only if the account has no trail yet"
+  type        = bool
+  default     = false
 }
 
 variable "allowed_public_ports" {
