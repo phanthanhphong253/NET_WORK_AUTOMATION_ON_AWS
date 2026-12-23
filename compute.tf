@@ -8,9 +8,11 @@ data "aws_ami" "amazon_linux_2023" {
   most_recent = true
   owners      = ["amazon"]
 
+  # "al2023-ami-2023.*" chỉ khớp bản chuẩn (có sẵn SSM Agent),
+  # loại các bản "al2023-ami-minimal-*" và "al2023-ami-ecs-*"
   filter {
     name   = "name"
-    values = ["al2023-ami-*-x86_64"]
+    values = ["al2023-ami-2023.*-x86_64"]
   }
 }
 

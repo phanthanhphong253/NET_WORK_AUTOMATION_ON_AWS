@@ -187,20 +187,43 @@ class AlertWebhookNotifier:
             for v in violations
         ) or "N/A"
 
+        is_healing = status in {"HEALED", "HEAL_FAILED", "ALREADY_HEALED"}
+        prefix = "[AIOps Self-Healing]" if is_healing else "[AIOps Fast Path]"
+
         lower_url = webhook_url.lower()
         if "discord.com/api/webhooks" in lower_url or "discordapp.com/api/webhooks" in lower_url:
-            color = 0xED4245 if status in {"REVOKED", "REVOKE_FAILED"} else 0xFEE75C
+            color = (
+                0x57F287
+                if status == "HEALED"
+                else (
+                    0xED4245
+                    if status in {"REVOKED", "REVOKE_FAILED", "HEAL_FAILED"}
+                    else 0xFEE75C
+                )
+            )
             return {
-                "content": f"[AIOps Fast Path] `{status}` on `{sg_id}` ({containment_ms} ms)",
+                "content": f"{prefix} `{status}` on `{sg_id}` ({containment_ms} ms)",
                 "embeds": [
                     {
-                        "title": f"Active Defense Alert: {sg_id}",
+                        "title": (
+                            f"Self-Healing Alert: {sg_id}"
+                            if is_healing
+                            else f"Active Defense Alert: {sg_id}"
+                        ),
                         "color": color,
                         "fields": [
                             {"name": "Status", "value": str(status), "inline": True},
-                            {"name": "Containment (ms)", "value": str(containment_ms), "inline": True},
+                            {
+                                "name": "Recovery (ms)" if is_healing else "Containment (ms)",
+                                "value": str(containment_ms),
+                                "inline": True,
+                            },
                             {"name": "Trigger", "value": f"{trigger_source} / {event_name}", "inline": False},
-                            {"name": "Exposed Rule(s)", "value": rules_summary, "inline": False},
+                            {
+                                "name": "Restored Rule(s)" if is_healing else "Exposed Rule(s)",
+                                "value": rules_summary,
+                                "inline": False,
+                            },
                             {"name": "Actor", "value": str(actor), "inline": True},
                             {"name": "Source IP", "value": str(source_ip), "inline": True},
                         ],
@@ -209,7 +232,7 @@ class AlertWebhookNotifier:
             }
 
         summary_text = (
-            f"[AIOps Fast Path] {status} on {sg_id} in {containment_ms} ms | "
+            f"{prefix} {status} on {sg_id} in {containment_ms} ms | "
             f"Rules: {rules_summary} | Actor: {actor} | Source IP: {source_ip} | "
             f"Event: {event_name}"
         )
@@ -221,7 +244,7 @@ class AlertWebhookNotifier:
             return payload
 
         return {
-            "event": "FAST_PATH_CONTAINMENT",
+            "event": "SELF_HEALING_RECOVERY" if is_healing else "FAST_PATH_CONTAINMENT",
             "sg_id": sg_id,
             "status": status,
             "containment_ms": containment_ms,

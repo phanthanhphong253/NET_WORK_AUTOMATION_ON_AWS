@@ -16,6 +16,7 @@ from collector import AWSResourceCollector
 from containment import AlertWebhookNotifier, FastPathRevoker
 from generator import GeminiRemediationGenerator
 from github_client import GitHubPRDispatcher
+from healer import WebIngressHealer
 
 logger = logging.getLogger()
 logger.setLevel(os.getenv("LOG_LEVEL", "INFO"))
@@ -23,11 +24,13 @@ logger.setLevel(os.getenv("LOG_LEVEL", "INFO"))
 SUPPORTED_CLOUDTRAIL_EVENTS = {
     "AuthorizeSecurityGroupIngress",
     "ModifySecurityGroupRules",
+    "RevokeSecurityGroupIngress",
 }
 
 collector = AWSResourceCollector()
 analyzer = CISSecurityAnalyzer()
 revoker = FastPathRevoker()
+healer = WebIngressHealer()
 notifier = AlertWebhookNotifier()
 generator = GeminiRemediationGenerator()
 github_client = GitHubPRDispatcher()
@@ -131,6 +134,38 @@ def _run_fast_path(
 
         containment_results.append(result)
     return containment_results
+
+
+def _run_self_healing(
+    security_groups: List[Dict[str, Any]],
+    trigger_context: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    """Re-opens required public ports missing from web-server-sg and sends alerts."""
+    healing_results: List[Dict[str, Any]] = []
+    for sg in security_groups:
+        sg_id = sg.get("GroupId", "unknown-sg")
+        for port in healer.find_missing_ports(sg):
+            result = healer.restore_port(sg_id, port)
+            if result["status"] != "ALREADY_HEALED":
+                try:
+                    alert = notifier.send_alert(
+                        sg_id=sg_id,
+                        violations=[
+                            {
+                                "violating_port": port,
+                                "protocol": "tcp",
+                                "cidr_range": "0.0.0.0/0",
+                            }
+                        ],
+                        containment_result=result,
+                        incident_context=trigger_context,
+                    )
+                    result["alert_status"] = alert.get("status", "UNKNOWN")
+                except Exception as err:
+                    logger.warning("Self-Healing alert failed for %s: %s", sg_id, err)
+                    result["alert_status"] = "ALERT_FAILED"
+            healing_results.append(result)
+    return healing_results
 
 
 def _format_pr_body(
@@ -323,6 +358,8 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     auto_revoke = bool(event.get("auto_revoke", auto_revoke_env))
     auto_remediate_env = os.getenv("AUTO_REMEDIATE", "true").lower() == "true"
     auto_remediate = bool(event.get("auto_remediate", auto_remediate_env))
+    auto_heal_env = os.getenv("AUTO_HEAL", "true").lower() == "true"
+    auto_heal = bool(event.get("auto_heal", auto_heal_env))
     logger.info(
         "Executing AIOps scan (trigger=%s, vpc=%s, target_sg=%s)",
         trigger_context.get("trigger_source"),
@@ -346,6 +383,7 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         )
 
         containment: List[Dict[str, Any]] = []
+        healing: List[Dict[str, Any]] = []
         remediations: List[Dict[str, Any]] = []
         if violations:
             logger.warning(
@@ -362,14 +400,19 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             containment_by_sg = {
                 item["resource_id"]: item for item in containment if "resource_id" in item
             }
-            if auto_remediate:
-                remediations = _dispatch_remediations(
-                    grouped=grouped,
-                    trigger_context=trigger_context,
-                    containment_by_sg=containment_by_sg,
-                )
         else:
             logger.info("AIOps scan passed. No CIS security violations found.")
+
+        # Heal before the Slow Path so the website never waits for Gemini or GitHub.
+        if auto_heal:
+            healing = _run_self_healing(security_groups, trigger_context)
+
+        if violations and auto_remediate:
+            remediations = _dispatch_remediations(
+                grouped=grouped,
+                trigger_context=trigger_context,
+                containment_by_sg=containment_by_sg,
+            )
 
         scan_result = {
             "status": "COMPLETED",
@@ -380,6 +423,7 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             "total_violations_detected": len(violations),
             "violations": violations,
             "containment": containment,
+            "healing": healing,
             "remediations": remediations,
         }
 

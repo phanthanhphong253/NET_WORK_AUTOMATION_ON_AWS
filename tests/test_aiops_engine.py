@@ -302,6 +302,31 @@ class TestGeminiRemediationGenerator(unittest.TestCase):
 
     @patch("generator.time.sleep")
     @patch("generator.urllib.request.urlopen")
+    def test_retry_succeeds_after_read_timeout(self, mock_urlopen, mock_sleep):
+        llm_json = {
+            "has_code_fix": True,
+            "patched_hcl": SAMPLE_SECURITY_TF_CLEAN,
+            "pr_title": "AutoFix",
+            "explanation_markdown": "Recovered after timeout.",
+        }
+        mock_urlopen.side_effect = [
+            TimeoutError("The read operation timed out"),
+            _mock_http_response(
+                {"candidates": [{"content": {"parts": [{"text": json.dumps(llm_json)}]}}]}
+            ),
+        ]
+
+        gen = GeminiRemediationGenerator(api_key="direct-key", max_retries=3)
+        result = gen.generate_remediation(
+            violations=[{"resource_id": "sg-vuln", "violating_port": 22}],
+            current_tf_content=SAMPLE_SECURITY_TF_VULN,
+        )
+
+        self.assertTrue(result["has_code_fix"])
+        self.assertEqual(mock_urlopen.call_count, 2)
+
+    @patch("generator.time.sleep")
+    @patch("generator.urllib.request.urlopen")
     def test_exhausted_503_raises_after_exponential_backoff(
         self, mock_urlopen, mock_sleep
     ):

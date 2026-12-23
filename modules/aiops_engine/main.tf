@@ -93,6 +93,16 @@ resource "aws_iam_policy" "lambda_policy" {
             }
           }
         }
+      ] : [],
+      var.enable_auto_heal ? [
+        {
+          Sid    = "EC2AutoHealWebIngress"
+          Effect = "Allow"
+          Action = [
+            "ec2:AuthorizeSecurityGroupIngress"
+          ]
+          Resource = "arn:aws:ec2:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:security-group/${var.web_security_group_id}"
+        }
       ] : []
     )
   })
@@ -130,6 +140,7 @@ resource "aws_lambda_function" "aiops_engine" {
       AUTO_REMEDIATE       = tostring(var.auto_remediate)
       AUTO_REVOKE          = tostring(var.enable_auto_revoke)
       ALLOWED_PUBLIC_PORTS = var.allowed_public_ports
+      AUTO_HEAL            = tostring(var.enable_auto_heal)
     }
   }
 
@@ -170,7 +181,8 @@ resource "aws_cloudwatch_event_rule" "aiops_realtime_sg_ingress" {
     detail = {
       eventName = [
         "AuthorizeSecurityGroupIngress",
-        "ModifySecurityGroupRules"
+        "ModifySecurityGroupRules",
+        "RevokeSecurityGroupIngress"
       ]
       errorCode = [
         {
