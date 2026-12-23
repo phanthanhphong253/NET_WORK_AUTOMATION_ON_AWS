@@ -1,5 +1,7 @@
 #!/bin/bash
-# 1. Setup 1GB Swap file to prevent OOM on t3.micro (1GB RAM)
+set -euo pipefail
+
+# 1. Configure 1GB swapfile to prevent OOM on t3.micro (1GB RAM)
 if ! grep -q "swapfile" /etc/fstab; then
     dd if=/dev/zero of=/swapfile bs=1M count=1024
     chmod 600 /swapfile
@@ -8,698 +10,100 @@ if ! grep -q "swapfile" /etc/fstab; then
     echo "/swapfile swap swap defaults 0 0" >> /etc/fstab
 fi
 
-# 2. Package installation (Apache, mod_ssl, openssl)
-dnf update -y
-dnf install -y httpd mod_ssl openssl
+# 2. Install Apache, SSL, OpenSSL, Python 3, curl, and tar
+dnf install -y httpd mod_ssl openssl python3 curl tar
 
-# 3. Generate self-signed SSL certificate for HTTPS (Port 443)
+# 3. Generate self-signed TLS certificate for HTTPS (Port 443)
 openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
-  -keyout /etc/pki/tls/private/localhost.key \
-  -out /etc/pki/tls/certs/localhost.crt \
-  -subj "/C=VN/ST=HCM/L=HCM/O=DevOps/CN=${vpc_name}"
+    -keyout /etc/pki/tls/private/localhost.key \
+    -out /etc/pki/tls/certs/localhost.crt \
+    -subj "/C=VN/ST=HCM/L=HCM/O=DevOps/CN=${vpc_name}"
 
+# 4. Prepare runtime directories and allow Apache loopback proxy under SELinux
+mkdir -p /opt/ops-portal /var/lib/ops-portal /var/www/html /tmp/portal-src
+chmod 755 /opt/ops-portal /var/lib/ops-portal /var/www/html
+setsebool -P httpd_can_network_connect 1 2>/dev/null || true
+
+# 5. Fetch decoupled app/ from GitHub main tarball (swap this block for Private S3 / Docker later)
+REPO_TARBALL="https://github.com/phanthanhphong253/NET_WORK_AUTOMATION_ON_AWS/archive/refs/heads/main.tar.gz"
+curl -fsSL --retry 5 --retry-delay 3 --retry-connrefused "$REPO_TARBALL" -o /tmp/portal.tar.gz
+tar -xzf /tmp/portal.tar.gz --strip-components=1 -C /tmp/portal-src
+cp /tmp/portal-src/app/server.py /opt/ops-portal/server.py
+cp -r /tmp/portal-src/app/static/. /var/www/html/
+rm -rf /tmp/portal-src /tmp/portal.tar.gz
+chmod 644 /opt/ops-portal/server.py /var/www/html/*
+
+# 6. Inject Terraform runtime infrastructure metadata (keeps app/ free of template tokens)
+cat << EOF > /var/www/html/infra.json
+{"vpc_name":"${vpc_name}","environment":"${environment}","infra":${infra_info}}
+EOF
+chmod 644 /var/www/html/infra.json
+
+# 7. systemd unit for loopback-only Python 3 stdlib + SQLite WAL backend
+cat << 'SVCEOF' > /etc/systemd/system/ops-portal.service
+[Unit]
+Description=Internal IT Asset Management Portal API
+After=network.target
+
+[Service]
+Type=simple
+Environment="OPS_HOST=127.0.0.1"
+Environment="OPS_PORT=8000"
+Environment="OPS_DB_PATH=/var/lib/ops-portal/ops.db"
+ExecStart=/usr/bin/python3 /opt/ops-portal/server.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+SVCEOF
+
+systemctl daemon-reload
+systemctl enable --now ops-portal.service
+
+# 8. Apache SSL VirtualHost (Port 443 only, ProxyPass /api/ inside vhost, anti-cache headers)
+cat << 'SSLEOF' > /etc/httpd/conf.d/ssl.conf
+Listen 443 https
+SSLPassPhraseDialog exec:/usr/libexec/httpd-ssl-pass-dialog
+SSLSessionCache shmcb:/run/httpd/sslcache(512000)
+SSLSessionCacheTimeout 300
+SSLCryptoDevice builtin
+
+<VirtualHost _default_:443>
+    DocumentRoot "/var/www/html"
+    ServerName localhost:443
+    ErrorLog logs/ssl_error_log
+    TransferLog logs/ssl_access_log
+    LogLevel warn
+
+    SSLEngine on
+    SSLProtocol all -SSLv3 -TLSv1 -TLSv1.1
+    SSLCertificateFile /etc/pki/tls/certs/localhost.crt
+    SSLCertificateKeyFile /etc/pki/tls/private/localhost.key
+
+    ProxyPreserveHost On
+    ProxyTimeout 15
+    ProxyPass /api/ http://127.0.0.1:8000/api/
+    ProxyPassReverse /api/ http://127.0.0.1:8000/api/
+
+    <Location "/api/">
+        Header always set Cache-Control "no-store, no-cache, must-revalidate"
+        Header always set Pragma "no-cache"
+    </Location>
+
+    <Directory "/var/www/html">
+        Options -Indexes +FollowSymLinks
+        AllowOverride None
+        Require all granted
+    </Directory>
+
+    <FilesMatch "\.(html|json|js|css)$">
+        Header always set Cache-Control "no-cache, no-store, must-revalidate"
+        Header always set Pragma "no-cache"
+    </FilesMatch>
+</VirtualHost>
+SSLEOF
+
+restorecon -Rv /var/www/html 2>/dev/null || true
 systemctl enable httpd
 systemctl restart httpd
-
-cat << 'EOF' > /var/www/html/index.html
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Enterprise Showcase | ${vpc_name}</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="dns-prefetch" href="https://unpkg.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <style>
-        :root {
-            --bg-dominant: #0b1120;
-            --bg-secondary: rgba(17, 24, 39, 0.75);
-            --bg-card: rgba(30, 41, 59, 0.6);
-            --accent: #38bdf8;
-            --accent-glow: rgba(56, 189, 248, 0.2);
-            --text-main: #f8fafc;
-            --text-muted: #94a3b8;
-            --border-glass: 1px solid rgba(255, 255, 255, 0.08);
-            --border-highlight: 1px solid rgba(56, 189, 248, 0.3);
-            --success: #22c55e;
-            --warning: #f59e0b;
-            --danger: #ef4444;
-            --sidebar-width: 260px;
-            --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
-        body {
-            background-color: var(--bg-dominant);
-            color: var(--text-main);
-            min-height: 100vh;
-            display: flex;
-            background-image: 
-                radial-gradient(circle at 12% 20%, rgba(56, 189, 248, 0.12), transparent 30%),
-                radial-gradient(circle at 88% 70%, rgba(14, 165, 233, 0.08), transparent 30%);
-        }
-        .mono { font-family: 'JetBrains Mono', monospace; }
-        .glass-panel {
-            background: var(--bg-secondary);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: var(--border-glass);
-        }
-        .sidebar {
-            width: var(--sidebar-width);
-            height: 100vh;
-            padding: 28px 20px;
-            display: flex;
-            flex-direction: column;
-            border-right: var(--border-glass);
-            position: fixed;
-            top: 0; left: 0;
-            z-index: 200;
-            transition: transform var(--transition);
-        }
-        .brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 36px;
-            font-size: 19px;
-            font-weight: 700;
-            color: var(--accent);
-            letter-spacing: -0.02em;
-        }
-        .nav-menu { list-style: none; display: flex; flex-direction: column; gap: 8px; }
-        .nav-item {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 12px 16px;
-            border-radius: 10px;
-            cursor: pointer;
-            color: var(--text-muted);
-            transition: var(--transition);
-            font-weight: 500;
-            font-size: 14px;
-        }
-        .nav-item:hover { color: var(--text-main); background: rgba(255, 255, 255, 0.04); }
-        .nav-item.active {
-            background: var(--accent-glow);
-            color: var(--accent);
-            border: 1px solid rgba(56, 189, 248, 0.25);
-            font-weight: 600;
-        }
-        .lang-switcher { margin-top: auto; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
-        .lang-select {
-            width: 100%;
-            background: rgba(15, 23, 42, 0.6);
-            border: var(--border-glass);
-            color: var(--text-main);
-            padding: 10px 12px;
-            border-radius: 8px;
-            font-size: 13px;
-            cursor: pointer;
-            outline: none;
-            transition: var(--transition);
-        }
-        .env-badge {
-            margin-top: 14px;
-            padding: 10px 12px;
-            border-radius: 8px;
-            background: rgba(255, 255, 255, 0.03);
-            font-size: 12px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            color: var(--text-muted);
-        }
-        .env-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 8px var(--success); flex-shrink: 0; }
-        .mobile-header {
-            display: none;
-            position: fixed;
-            top: 0; left: 0; right: 0;
-            height: 60px;
-            padding: 0 20px;
-            align-items: center;
-            justify-content: space-between;
-            z-index: 300;
-            border-bottom: var(--border-glass);
-            background: rgba(11, 17, 32, 0.95);
-            backdrop-filter: blur(12px);
-        }
-        .hamburger-btn { background: none; border: none; color: var(--text-main); cursor: pointer; padding: 6px; }
-        .sidebar-overlay {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(0, 0, 0, 0.6);
-            backdrop-filter: blur(2px);
-            z-index: 150;
-            opacity: 0;
-            transition: opacity 0.25s ease;
-            pointer-events: none;
-        }
-        .sidebar-overlay.active { opacity: 1; pointer-events: auto; }
-        .main-content {
-            margin-left: var(--sidebar-width);
-            padding: 40px;
-            width: calc(100% - var(--sidebar-width));
-            transition: margin-left var(--transition);
-        }
-        .tab-content { display: none; }
-        .tab-content.active { display: block; animation: fadeIn 0.3s ease; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-        .header {
-            margin-bottom: 36px;
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 16px;
-            flex-wrap: wrap;
-        }
-        .header-text h1 { font-size: 28px; font-weight: 700; margin-bottom: 6px; letter-spacing: -0.02em; }
-        .header-text p { color: var(--text-muted); font-size: 15px; }
-        .status-badge {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 6px 14px;
-            border-radius: 20px;
-            background: rgba(34, 197, 94, 0.08);
-            border: 1px solid rgba(34, 197, 94, 0.25);
-            font-size: 13px;
-            font-weight: 500;
-            color: var(--success);
-        }
-        .section-title {
-            font-size: 20px;
-            font-weight: 700;
-            margin: 36px 0 20px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .section-title i { color: var(--accent); }
-        .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
-        .product-card {
-            border-radius: 14px;
-            padding: 24px;
-            background: var(--bg-card);
-            border: var(--border-glass);
-            transition: var(--transition);
-        }
-        .product-card:hover { transform: translateY(-4px); border-color: rgba(56, 189, 248, 0.3); box-shadow: 0 10px 24px rgba(0,0,0,0.3); }
-        .card-icon {
-            width: 44px; height: 44px;
-            border-radius: 10px;
-            background: var(--accent-glow);
-            color: var(--accent);
-            display: flex; align-items: center; justify-content: center;
-            margin-bottom: 18px;
-        }
-        .card-title { font-size: 18px; font-weight: 600; margin-bottom: 10px; }
-        .card-desc { color: var(--text-muted); font-size: 14px; line-height: 1.6; margin-bottom: 20px; }
-        .infra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 32px; }
-        .infra-card {
-            border-radius: 12px;
-            padding: 20px;
-            background: var(--bg-card);
-            border: var(--border-glass);
-            transition: var(--transition);
-        }
-        .infra-card:hover { border-color: rgba(56, 189, 248, 0.3); }
-        .infra-label { font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
-        .infra-value { font-size: 16px; font-weight: 600; color: var(--text-main); }
-        .infra-desc { font-size: 11px; color: var(--text-muted); margin-top: 4px; opacity: 0.8; }
-        .zero-trust-panel {
-            border-radius: 14px;
-            padding: 24px;
-            background: linear-gradient(135deg, rgba(30, 41, 59, 0.6), rgba(15, 23, 42, 0.8));
-            border: 1px solid rgba(34, 197, 94, 0.25);
-            margin-bottom: 32px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 20px;
-            flex-wrap: wrap;
-        }
-        .zt-info h3 { font-size: 17px; font-weight: 600; color: var(--text-main); margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
-        .zt-info p { font-size: 14px; color: var(--text-muted); max-width: 650px; line-height: 1.5; }
-        .zt-tags { display: flex; gap: 10px; flex-wrap: wrap; }
-        .zt-tag {
-            padding: 6px 12px;
-            border-radius: 6px;
-            background: rgba(34, 197, 94, 0.1);
-            color: var(--success);
-            font-size: 12px;
-            font-weight: 600;
-            border: 1px solid rgba(34, 197, 94, 0.2);
-            display: flex; align-items: center; gap: 6px;
-        }
-        .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
-        .metric-card {
-            padding: 22px;
-            border-radius: 12px;
-            background: var(--bg-card);
-            border: var(--border-glass);
-            text-align: center;
-            transition: var(--transition);
-        }
-        .metric-value { font-size: 26px; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
-        .metric-label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
-        .btn-primary {
-            background: var(--accent);
-            color: var(--bg-dominant);
-            border: none;
-            padding: 9px 18px;
-            border-radius: 6px;
-            font-weight: 600;
-            font-size: 13px;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            transition: var(--transition);
-        }
-        .btn-primary:hover { opacity: 0.9; transform: scale(1.02); }
-        .aiops-layout { display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px; margin-bottom: 32px; }
-        .aiops-box { border-radius: 14px; padding: 24px; background: var(--bg-card); border: var(--border-glass); }
-        .box-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
-        .box-title { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
-        .audit-list { list-style: none; display: flex; flex-direction: column; gap: 12px; }
-        .audit-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 10px 14px;
-            border-radius: 8px;
-            background: rgba(15, 23, 42, 0.4);
-            border: var(--border-glass);
-            font-size: 13px;
-        }
-        .audit-left { display: flex; align-items: center; gap: 10px; }
-        .badge-pass { color: var(--success); background: rgba(34, 197, 94, 0.1); padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
-        .badge-monitor { color: var(--accent); background: rgba(56, 189, 248, 0.1); padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
-        .traffic-bar { height: 10px; border-radius: 5px; background: rgba(239, 68, 68, 0.7); overflow: hidden; display: flex; margin: 12px 0 16px; }
-        .traffic-fill { background: var(--success); height: 100%; width: 98.4%; }
-        .talker-row { display: flex; justify-content: space-between; font-size: 12px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
-        .loop-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 16px; }
-        .loop-step {
-            padding: 16px;
-            border-radius: 10px;
-            background: rgba(15, 23, 42, 0.5);
-            border: 1px solid rgba(56, 189, 248, 0.15);
-            position: relative;
-        }
-        .step-num { font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; margin-bottom: 4px; }
-        .step-title { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
-        .step-desc { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
-        .modal-backdrop {
-            display: none; position: fixed; inset: 0;
-            background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(4px);
-            z-index: 500; align-items: center; justify-content: center; padding: 20px;
-        }
-        .modal-backdrop.active { display: flex; }
-        .modal-box {
-            background: #111827; border: var(--border-highlight);
-            border-radius: 16px; padding: 32px; max-width: 500px; width: 100%;
-            position: relative; animation: modalIn 0.25s ease;
-        }
-        @keyframes modalIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
-        .modal-close-x {
-            position: absolute; top: 16px; right: 16px;
-            background: rgba(255, 255, 255, 0.05); border: none;
-            color: var(--text-muted); width: 30px; height: 30px; border-radius: 50%;
-            display: flex; align-items: center; justify-content: center; cursor: pointer;
-        }
-        .modal-title { font-size: 20px; font-weight: 700; margin-bottom: 10px; }
-        .modal-desc { font-size: 14px; color: var(--text-muted); line-height: 1.6; margin-bottom: 20px; }
-        .modal-features { list-style: none; margin-bottom: 24px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text-muted); }
-        .modal-features li { display: flex; align-items: center; gap: 8px; }
-        .feat-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-        @media (max-width: 900px) {
-            .aiops-layout { grid-template-columns: 1fr; }
-            .sidebar { transform: translateX(calc(-1 * var(--sidebar-width))); }
-            .sidebar.open { transform: translateX(0); }
-            .sidebar-overlay { display: block; }
-            .mobile-header { display: flex; }
-            .main-content { margin-left: 0; width: 100%; padding: 76px 20px 32px; }
-        }
-    </style>
-</head>
-<body>
-    <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
-
-    <aside class="sidebar glass-panel" id="sidebar">
-        <div class="brand"><i data-lucide="shield-alert"></i> <span>AIOps Cloud</span></div>
-        <ul class="nav-menu">
-            <li class="nav-item active" onclick="switchTab('overview', this)">
-                <i data-lucide="layout-grid"></i> <span data-i18n-key="nav_overview">Overview & Infra</span>
-            </li>
-            <li class="nav-item" onclick="switchTab('aiops', this)">
-                <i data-lucide="activity"></i> <span data-i18n-key="nav_aiops">AIOps Telemetry</span>
-            </li>
-            <li class="nav-item" onclick="switchTab('governance', this)">
-                <i data-lucide="file-check-2"></i> <span data-i18n-key="nav_gov">Governance & FinOps</span>
-            </li>
-        </ul>
-        <div class="lang-switcher">
-            <select class="lang-select" onchange="setLanguage(this.value)" id="langSelect">
-                <option value="en">English (EN)</option>
-                <option value="vi">Tiếng Việt (VI)</option>
-            </select>
-            <div class="env-badge"><div class="env-dot"></div> <span>${environment} | ${vpc_name}</span></div>
-        </div>
-    </aside>
-
-    <header class="mobile-header glass-panel">
-        <div class="brand" style="margin-bottom:0;"><i data-lucide="shield-alert"></i> <span>AIOps Cloud</span></div>
-        <button class="hamburger-btn" onclick="toggleSidebar()"><i data-lucide="menu"></i></button>
-    </header>
-
-    <main class="main-content">
-        <!-- TAB 1: OVERVIEW & INFRASTRUCTURE (100% SẠCH PORT 22) -->
-        <section class="tab-content active" id="tab-overview">
-            <header class="header">
-                <div class="header-text">
-                    <h1 data-i18n-key="t1_title">Enterprise Cloud Infrastructure</h1>
-                    <p data-i18n-key="t1_subtitle">Zero-Trust Network Architecture & Managed Services on AWS.</p>
-                </div>
-                <div class="status-badge"><span class="env-dot"></span><span>Production Ready</span></div>
-            </header>
-
-            <!-- Zero-Trust SSM Panel (Khẳng định Zero Inbound Management Ports) -->
-            <div class="zero-trust-panel">
-                <div class="zt-info">
-                    <h3 data-i18n-key="zt_heading"><i data-lucide="shield-check" style="color:var(--success)"></i> Zero-Trust Remote Management Posture</h3>
-                    <p data-i18n-key="zt_desc">All administrative inbound management ports are sealed. Server fleet is managed exclusively via IAM-authenticated AWS Systems Manager (SSM) Session Manager over encrypted AWS backbone.</p>
-                </div>
-                <div class="zt-tags">
-                    <div class="zt-tag"><i data-lucide="lock"></i> <span data-i18n-key="zt_tag_ports">0 Inbound Admin Ports</span></div>
-                    <div class="zt-tag"><i data-lucide="key"></i> <span>SSM Session Manager</span></div>
-                    <div class="zt-tag"><i data-lucide="user-check"></i> <span>IAM Managed Instance Core</span></div>
-                </div>
-            </div>
-
-            <h2 class="section-title"><i data-lucide="network"></i> <span data-i18n-key="infra_title">AWS Network Topology</span></h2>
-            <div class="infra-grid" id="infraGrid"></div>
-
-            <h2 class="section-title"><i data-lucide="layers"></i> <span data-i18n-key="prod_title">Enterprise Solution Modules</span></h2>
-            <div class="product-grid">
-                <article class="product-card">
-                    <div class="card-icon"><i data-lucide="shield"></i></div>
-                    <h3 class="card-title" data-i18n-key="p1_name">Security Gateway</h3>
-                    <p class="card-desc" data-i18n-key="p1_desc">Zero-trust network access enforcement and automated packet inspection.</p>
-                    <button class="btn-primary" onclick="openModal(1)"><span data-i18n-key="btn_view">Details</span> <i data-lucide="arrow-right"></i></button>
-                </article>
-                <article class="product-card">
-                    <div class="card-icon"><i data-lucide="database"></i></div>
-                    <h3 class="card-title" data-i18n-key="p2_name">Data Lake Analytics</h3>
-                    <p class="card-desc" data-i18n-key="p2_desc">High-speed distributed telemetry storage for real-time traffic audit logs.</p>
-                    <button class="btn-primary" onclick="openModal(2)"><span data-i18n-key="btn_view">Details</span> <i data-lucide="arrow-right"></i></button>
-                </article>
-                <article class="product-card">
-                    <div class="card-icon"><i data-lucide="cpu"></i></div>
-                    <h3 class="card-title" data-i18n-key="p3_name">Cloud Orchestrator</h3>
-                    <p class="card-desc" data-i18n-key="p3_desc">Automated IaC provisioning with state locking and strict security baselines.</p>
-                    <button class="btn-primary" onclick="openModal(3)"><span data-i18n-key="btn_view">Details</span> <i data-lucide="arrow-right"></i></button>
-                </article>
-            </div>
-
-            <h2 class="section-title"><i data-lucide="gauge"></i> <span data-i18n-key="metrics_title">Engineering Metrics</span></h2>
-            <div class="metrics-grid">
-                <div class="metric-card"><div class="metric-value">&lt; 5 mins</div><div class="metric-label" data-i18n-key="m_speed">Deployment Speed</div></div>
-                <div class="metric-card"><div class="metric-value">100%</div><div class="metric-label" data-i18n-key="m_acc">IaC Consistency</div></div>
-                <div class="metric-card"><div class="metric-value">$0/mo</div><div class="metric-label" data-i18n-key="m_finops">Idle FinOps Cost</div></div>
-            </div>
-        </section>
-
-        <!-- TAB 2: AIOPS TELEMETRY & CIS MONITORING (TRỌNG TÂM PHASE 2) -->
-        <section class="tab-content" id="tab-aiops">
-            <header class="header">
-                <div class="header-text">
-                    <h1 data-i18n-key="t2_title">AIOps Telemetry & CIS Monitoring</h1>
-                    <p data-i18n-key="t2_subtitle">Automated compliance scanner, traffic telemetry, and closed-loop auto-remediation.</p>
-                </div>
-                <div class="status-badge"><span class="env-dot"></span><span data-i18n-key="t2_badge">Engine Active (15m Interval)</span></div>
-            </header>
-
-            <div class="metrics-grid" style="margin-bottom:28px;">
-                <div class="metric-card"><div class="metric-value" style="color:var(--success)">93%</div><div class="metric-label" data-i18n-key="m_cis">CIS Compliance (Baseline)</div></div>
-                <div class="metric-card"><div class="metric-value">98.4%</div><div class="metric-label" data-i18n-key="m_accept">Traffic ACCEPT (Baseline)</div></div>
-                <div class="metric-card"><div class="metric-value" style="color:var(--accent)">&lt; 45s</div><div class="metric-label" data-i18n-key="m_mttr">MTTR (Auto PR Remediation)</div></div>
-                <div class="metric-card"><div class="metric-value">Zero-Dep</div><div class="metric-label" data-i18n-key="m_arch">Lambda Python Architecture</div></div>
-            </div>
-
-            <div class="aiops-layout">
-                <!-- CIS Controls Checklist -->
-                <div class="aiops-box">
-                    <div class="box-header">
-                        <div class="box-title"><i data-lucide="check-circle" style="color:var(--success)"></i> <span data-i18n-key="cis_box_title">CIS Benchmark Audit (Baseline)</span></div>
-                        <span class="badge-pass" data-i18n-key="badge_passed">Lab Baseline: 13/14 Passed</span>
-                    </div>
-                    <ul class="audit-list">
-                        <li class="audit-item"><div class="audit-left"><i data-lucide="check" style="color:var(--success);width:16px;"></i><span>CIS 1.1: S3 Bucket Versioning & AES-256</span></div><span class="badge-pass">PASS</span></li>
-                        <li class="audit-item"><div class="audit-left"><i data-lucide="check" style="color:var(--success);width:16px;"></i><span>CIS 2.1: VPC Flow Logs Ingestion</span></div><span class="badge-pass">PASS</span></li>
-                        <li class="audit-item"><div class="audit-left"><i data-lucide="check" style="color:var(--success);width:16px;"></i><span>CIS 4.1: IAM Least-Privilege & GitHub OIDC</span></div><span class="badge-pass">PASS</span></li>
-                        <li class="audit-item"><div class="audit-left"><i data-lucide="check" style="color:var(--success);width:16px;"></i><span>CIS 5.1: Zero Inbound Remote Admin Ports</span></div><span class="badge-pass">PASS</span></li>
-                        <li class="audit-item"><div class="audit-left"><i data-lucide="eye" style="color:var(--accent);width:16px;"></i><span>CIS 5.2: Ingress Misconfig Auto-Detection</span></div><span class="badge-monitor">MONITOR</span></li>
-                    </ul>
-                </div>
-
-                <!-- Traffic Telemetry -->
-                <div class="aiops-box">
-                    <div class="box-header">
-                        <div class="box-title"><i data-lucide="activity" style="color:var(--accent)"></i> <span data-i18n-key="traffic_box_title">VPC Flow Logs (Baseline Snapshot)</span></div>
-                        <span class="badge-pass" data-i18n-key="traffic_badge">Lab Baseline: 98.4% ACCEPT</span>
-                    </div>
-                    <div style="font-size:12px;color:var(--text-muted);display:flex;justify-content:space-between;">
-                        <span>ACCEPT: 98.4%</span><span>REJECT: 1.6%</span>
-                    </div>
-                    <div class="traffic-bar"><div class="traffic-fill"></div></div>
-                    <div style="font-size:13px;font-weight:600;margin-bottom:8px;" data-i18n-key="top_talkers_title">Baseline Traffic Snapshot (Reference):</div>
-                    <div class="talker-row"><span class="mono">10.0.1.50 (Web EC2)</span><span style="color:var(--success)">45,210 pkts (ACCEPT)</span></div>
-                    <div class="talker-row"><span class="mono">10.0.2.120 (App EC2)</span><span style="color:var(--success)">38,400 pkts (ACCEPT)</span></div>
-                    <div class="talker-row"><span class="mono">198.51.100.24 (Public)</span><span style="color:var(--success)">12,150 pkts (ACCEPT)</span></div>
-                    <div class="talker-row"><span class="mono">203.0.113.88 (Scanner)</span><span style="color:var(--danger)">840 pkts (REJECTED)</span></div>
-                </div>
-            </div>
-
-            <!-- Closed-Loop Remediation Flow -->
-            <div class="aiops-box">
-                <div class="box-header">
-                    <div class="box-title"><i data-lucide="git-pull-request" style="color:var(--accent)"></i> <span data-i18n-key="loop_title">AIOps Closed-Loop Remediation Architecture</span></div>
-                    <span class="badge-monitor">Human-in-the-Loop</span>
-                </div>
-                <div class="loop-grid">
-                    <div class="loop-step">
-                        <div class="step-num">Step 01</div>
-                        <div class="step-title" data-i18n-key="step1_title">Telemetry Trigger</div>
-                        <div class="step-desc" data-i18n-key="step1_desc">EventBridge captures CloudWatch alerts or triggers scheduled 15m compliance scans.</div>
-                    </div>
-                    <div class="loop-step">
-                        <div class="step-num">Step 02</div>
-                        <div class="step-title" data-i18n-key="step2_title">AIOps Analyzer</div>
-                        <div class="step-desc" data-i18n-key="step2_desc">Zero-dependency Lambda inspects Ingress rules and flags CIS violations into JSON IncidentPayload.</div>
-                    </div>
-                    <div class="loop-step">
-                        <div class="step-num">Step 03</div>
-                        <div class="step-title" data-i18n-key="step3_title">LLM Auto-IaC</div>
-                        <div class="step-desc" data-i18n-key="step3_desc">Generative AI synthesizes Terraform patch & detailed PR markdown justification.</div>
-                    </div>
-                    <div class="loop-step">
-                        <div class="step-num">Step 04</div>
-                        <div class="step-title" data-i18n-key="step4_title">Admin PR Review</div>
-                        <div class="step-desc" data-i18n-key="step4_desc">GitHub Actions validates plan, Trivy &amp; Blast Radius Gatekeeper. Admin reviews and merges PR to auto-apply fix.</div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- TAB 3: GOVERNANCE & FINOPS -->
-        <section class="tab-content" id="tab-governance">
-            <header class="header">
-                <div class="header-text">
-                    <h1 data-i18n-key="t3_title">Architecture Governance & FinOps</h1>
-                    <p data-i18n-key="t3_subtitle">Zero-waste on-demand cloud infrastructure and GitOps pipeline policies.</p>
-                </div>
-                <div class="status-badge"><span class="env-dot"></span><span>FinOps Active</span></div>
-            </header>
-
-            <div class="product-grid" style="margin-bottom:32px;">
-                <article class="product-card">
-                    <div class="card-icon"><i data-lucide="badge-dollar-sign"></i></div>
-                    <h3 class="card-title" data-i18n-key="finops_card_title">FinOps On-Demand ($0 Idle)</h3>
-                    <p class="card-desc" data-i18n-key="finops_card_desc">NAT Gateway (~$32.40/mo) and EC2 instances default to disabled via Terraform variables. Enabled strictly on-demand during live labs.</p>
-                    <div class="zt-tag" style="display:inline-flex;"><i data-lucide="check"></i> <span>100% Waste Eliminated</span></div>
-                </article>
-                <article class="product-card">
-                    <div class="card-icon"><i data-lucide="shield-check"></i></div>
-                    <h3 class="card-title" data-i18n-key="oidc_card_title">Zero-Secret OIDC Authentication</h3>
-                    <p class="card-desc" data-i18n-key="oidc_card_desc">GitHub Actions connects to AWS via short-lived STS OIDC tokens. No long-lived AWS IAM Access Keys stored in repository secrets.</p>
-                    <div class="zt-tag" style="display:inline-flex;"><i data-lucide="check"></i> <span>CIS Benchmark Passed</span></div>
-                </article>
-                <article class="product-card">
-                    <div class="card-icon"><i data-lucide="database"></i></div>
-                    <h3 class="card-title" data-i18n-key="lock_card_title">Native S3 State Lock</h3>
-                    <p class="card-desc" data-i18n-key="lock_card_desc">Leverages Terraform v1.17+ S3 Native Locking (use_lockfile = true). Eliminates DynamoDB billing and lock table management.</p>
-                    <div class="zt-tag" style="display:inline-flex;"><i data-lucide="check"></i> <span>Terraform v1.17+ Native</span></div>
-                </article>
-            </div>
-        </section>
-    </main>
-
-    <!-- Modal Dialog -->
-    <div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target===this)closeModal()">
-        <div class="modal-box" role="dialog" aria-modal="true">
-            <button class="modal-close-x" onclick="closeModal()"><i data-lucide="x"></i></button>
-            <h2 class="modal-title" id="mTitle"></h2>
-            <p class="modal-desc" id="mDesc"></p>
-            <ul class="modal-features" id="mFeats"></ul>
-            <button class="btn-primary" onclick="closeModal()" data-i18n-key="btn_close">Close</button>
-        </div>
-    </div>
-
-    <script>
-        const awsInfra = ${infra_info};
-
-        const i18n = {
-            en: {
-                nav_overview: "Overview & Infra", nav_aiops: "AIOps Telemetry", nav_gov: "Governance & FinOps",
-                t1_title: "Enterprise Cloud Infrastructure", t1_subtitle: "Zero-Trust Network Architecture & Managed Services on AWS.",
-                zt_heading: "Zero-Trust Remote Management Posture",
-                zt_desc: "All administrative inbound management ports are sealed. Server fleet is managed exclusively via IAM-authenticated AWS Systems Manager (SSM) Session Manager over encrypted AWS backbone.",
-                zt_tag_ports: "0 Inbound Admin Ports",
-                infra_title: "AWS Network Topology", prod_title: "Enterprise Solution Modules", metrics_title: "Engineering Metrics",
-                m_speed: "Deployment Speed", m_acc: "IaC Consistency", m_finops: "Idle FinOps Cost",
-                btn_view: "Details", btn_close: "Close",
-                p1_name: "Security Gateway", p1_desc: "Zero-trust network access enforcement and automated packet inspection.",
-                p2_name: "Data Lake Analytics", p2_desc: "High-speed distributed telemetry storage for real-time traffic audit logs.",
-                p3_name: "Cloud Orchestrator", p3_desc: "Automated IaC provisioning with state locking and strict security baselines.",
-                t2_title: "AIOps Telemetry & CIS Monitoring", t2_subtitle: "Automated compliance scanner, traffic telemetry, and closed-loop auto-remediation.",
-                t2_badge: "Engine Active (15m Interval)",
-                m_cis: "CIS Compliance (Baseline)", m_accept: "Traffic ACCEPT (Baseline)", m_mttr: "MTTR (Auto PR Remediation)", m_arch: "Lambda Python Architecture",
-                cis_box_title: "CIS Benchmark Audit (Baseline)", badge_passed: "Lab Baseline: 13/14 Passed",
-                traffic_box_title: "VPC Flow Logs (Baseline Snapshot)", traffic_badge: "Lab Baseline: 98.4% ACCEPT", top_talkers_title: "Baseline Traffic Snapshot (Reference):",
-                loop_title: "AIOps Closed-Loop Remediation Architecture",
-                step1_title: "Telemetry Trigger", step1_desc: "EventBridge captures CloudWatch alerts or triggers scheduled 15m compliance scans.",
-                step2_title: "AIOps Analyzer", step2_desc: "Zero-dependency Lambda inspects Ingress rules and flags CIS violations into JSON IncidentPayload.",
-                step3_title: "LLM Auto-IaC", step3_desc: "Generative AI synthesizes Terraform patch & detailed PR markdown justification.",
-                step4_title: "Admin PR Review", step4_desc: "GitHub Actions validates plan, Trivy & Blast Radius Gatekeeper. Admin reviews and merges PR to auto-apply fix.",
-                t3_title: "Architecture Governance & FinOps", t3_subtitle: "Zero-waste on-demand cloud infrastructure and GitOps pipeline policies.",
-                finops_card_title: "FinOps On-Demand ($0 Idle)",
-                finops_card_desc: "NAT Gateway (~$32.40/mo) and EC2 instances default to disabled via Terraform variables. Enabled strictly on-demand during live labs.",
-                oidc_card_title: "Zero-Secret OIDC Authentication",
-                oidc_card_desc: "GitHub Actions connects to AWS via short-lived STS OIDC tokens. No long-lived AWS IAM Access Keys stored in repository secrets.",
-                lock_card_title: "Native S3 State Lock",
-                lock_card_desc: "Leverages Terraform v1.17+ S3 Native Locking (use_lockfile = true). Eliminates DynamoDB billing and lock table management."
-            },
-            vi: {
-                nav_overview: "Tổng quan & Hạ tầng", nav_aiops: "AIOps Telemetry", nav_gov: "Quản trị & FinOps",
-                t1_title: "Hạ Tầng Đám Mây Doanh Nghiệp", t1_subtitle: "Kiến trúc mạng Zero-Trust và các dịch vụ quản trị trên AWS.",
-                zt_heading: "Thực Thi Quản Trị Từ Xa Zero-Trust",
-                zt_desc: "Đóng toàn bộ cổng quản trị inbound. Máy chủ được quản lý độc quyền qua AWS Systems Manager (SSM) xác thực bằng danh tính IAM trên hạ tầng mã hóa AWS.",
-                zt_tag_ports: "0 Cổng Admin Inbound",
-                infra_title: "Cấu Trúc Mạng AWS", prod_title: "Các Module Giải Pháp", metrics_title: "Chỉ Số Tự Động Hóa",
-                m_speed: "Tốc độ Triển khai", m_acc: "Tính Đồng bộ IaC", m_finops: "Chi Phí Nhàn Rỗi",
-                btn_view: "Chi tiết", btn_close: "Đóng",
-                p1_name: "Cổng Bảo Mật (Gateway)", p1_desc: "Thực thi kiểm soát truy cập zero-trust và giám sát gói tin tự động.",
-                p2_name: "Hồ Dữ Liệu (Data Lake)", p2_desc: "Lưu trữ dữ liệu telemetry tốc độ cao phục vụ phân tích log thời gian thực.",
-                p3_name: "Điều Phối Đám Mây", p3_desc: "Tự động hóa cấp phát IaC với cơ chế khóa state và tuân thủ an ninh nghiêm ngặt.",
-                t2_title: "AIOps Telemetry & Giám Sát CIS", t2_subtitle: "Bộ quét đối soát tuân thủ tự động, telemetry traffic và cơ chế closed-loop tự vá lỗi.",
-                t2_badge: "Engine Đang Chạy (Chu kỳ 15p)",
-                m_cis: "Tuân Thủ CIS (Baseline)", m_accept: "Traffic ACCEPT (Baseline)", m_mttr: "MTTR (Tự Vá Lỗi qua PR)", m_arch: "Kiến Trúc Lambda Python",
-                cis_box_title: "Đối Soát CIS Benchmark (Baseline)", badge_passed: "Lab Baseline: 13/14 Đạt",
-                traffic_box_title: "VPC Flow Logs (Mẫu Baseline)", traffic_badge: "Baseline: 98.4% ACCEPT", top_talkers_title: "Mẫu Traffic Baseline Tham Chiếu:",
-                loop_title: "Kiến Trúc Vòng Lặp Tự Vá Lỗi AIOps (Closed-Loop)",
-                step1_title: "Kích Hoạt Telemetry", step1_desc: "EventBridge nhận diện cảnh báo CloudWatch hoặc quét định kỳ mỗi 15 phút.",
-                step2_title: "AIOps Analyzer", step2_desc: "Lambda zero-dependency quét Security Groups và xuất lỗi thành JSON IncidentPayload.",
-                step3_title: "LLM Auto-IaC", step3_desc: "Generative AI suy luận sinh bản vá Terraform và nội dung giải trình PR tự động.",
-                step4_title: "Admin Phê Duyệt PR", step4_desc: "GitHub Actions kiểm tra Trivy, Blast Radius Gatekeeper và plan. Admin duyệt merge PR để tự động apply bản vá.",
-                t3_title: "Quản Trị Kiến Trúc & FinOps", t3_subtitle: "Chính sách hạ tầng đám mây theo yêu cầu tối ưu chi phí và quy trình GitOps.",
-                finops_card_title: "FinOps On-Demand ($0 Nhàn Rỗi)",
-                finops_card_desc: "NAT Gateway (~$32.40/tháng) và máy chủ EC2 mặc định tắt bằng biến Terraform. Chỉ bật lên khi diễn tập lab.",
-                oidc_card_title: "Xác Thực OIDC Không Để Lộ Secret",
-                oidc_card_desc: "GitHub Actions kết nối AWS qua STS OIDC token tạm thời. Không lưu Access Key tĩnh trong secrets.",
-                lock_card_title: "Khóa State Bằng S3 Native Lock",
-                lock_card_desc: "Sử dụng tính năng S3 Native Lock của Terraform v1.17+. Xóa bỏ hoàn toàn DynamoDB giúp tiết kiệm chi phí."
-            }
-        };
-
-        function switchTab(tabId, el) {
-            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
-            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-            document.getElementById('tab-' + tabId).classList.add('active');
-            if (el) el.classList.add('active');
-            if (window.innerWidth <= 900) closeSidebar();
-            lucide.createIcons();
-        }
-
-        function setLanguage(lang) {
-            document.querySelectorAll('[data-i18n-key]').forEach(el => {
-                const k = el.getAttribute('data-i18n-key');
-                if (i18n[lang] && i18n[lang][k]) el.textContent = i18n[lang][k];
-            });
-            localStorage.setItem('lang', lang);
-            document.getElementById('langSelect').value = lang;
-            renderInfra();
-        }
-
-        function renderInfra() {
-            const g = document.getElementById('infraGrid');
-            const lang = localStorage.getItem('lang') || 'en';
-            const cards = [
-                { icon: 'network', label: 'VPC CIDR', val: '10.0.0.0/16', desc: awsInfra.vpc_name },
-                { icon: 'cloud', label: 'Public Subnet', val: '10.0.1.0/24', desc: awsInfra.public_subnet_name },
-                { icon: 'lock', label: 'Private Subnet', val: '10.0.2.0/24', desc: awsInfra.private_subnet_name },
-                { icon: 'cpu', label: 'Instance Type', val: awsInfra.instance_type, desc: '2 vCPU, 1 GB RAM' },
-                { icon: 'map-pin', label: 'Availability Zone', val: awsInfra.az, desc: 'Asia Pacific (Singapore)' }
-            ];
-            g.innerHTML = cards.map(c => 
-                '<div class="infra-card">' +
-                    '<div class="infra-label">' + c.label + '</div>' +
-                    '<div class="infra-value mono">' + c.val + '</div>' +
-                    '<div class="infra-desc">' + c.desc + '</div>' +
-                '</div>'
-            ).join('');
-            lucide.createIcons();
-        }
-
-        const modalData = {
-            1: { title: "Security Gateway", desc: "Enterprise edge defense system with deep packet inspection and zero-trust policy enforcement.", feats: ["Zero Inbound Management Ports", "IAM Identity-Based Access", "TLS 1.3 End-to-End Encryption"] },
-            2: { title: "Data Lake Analytics", desc: "Centralized telemetry repository aggregating VPC Flow Logs, CloudWatch events, and audit metrics.", feats: ["Sub-second log retrieval", "Automated anomaly detection", "Partitioned S3 storage"] },
-            3: { title: "Cloud Orchestrator", desc: "Automated GitOps pipeline with 3-tier guardrails, Trivy & Blast Radius Gatekeeper, and S3 native state lock.", feats: ["Terraform v1.17+ S3 Lockfile", "GitHub OIDC STS authentication", "Human-in-the-Loop review gates"] }
-        };
-
-        function openModal(id) {
-            const data = modalData[id];
-            document.getElementById('mTitle').textContent = data.title;
-            document.getElementById('mDesc').textContent = data.desc;
-            document.getElementById('mFeats').innerHTML = data.feats.map(f => '<li><span class="feat-dot"></span>' + f + '</li>').join('');
-            document.getElementById('modalBackdrop').classList.add('active');
-            lucide.createIcons();
-        }
-
-        function closeModal() {
-            document.getElementById('modalBackdrop').classList.remove('active');
-        }
-
-        function toggleSidebar() {
-            document.getElementById('sidebar').classList.toggle('open');
-            document.getElementById('sidebarOverlay').classList.toggle('active');
-        }
-
-        function closeSidebar() {
-            document.getElementById('sidebar').classList.remove('open');
-            document.getElementById('sidebarOverlay').classList.remove('active');
-        }
-
-        window.onload = function() {
-            const savedLang = localStorage.getItem('lang') || 'en';
-            setLanguage(savedLang);
-            lucide.createIcons();
-        };
-    </script>
-</body>
-</html>
-EOF
