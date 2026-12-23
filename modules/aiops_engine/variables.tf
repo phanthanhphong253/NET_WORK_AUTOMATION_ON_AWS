@@ -97,3 +97,9 @@ variable "allowed_public_ports" {
   type        = string
   default     = "443"
 }
+variable "discord_webhook url" {
+  type = string
+  sensitive = true
+  description = "https://discord.com/api/webhooks/1585304515861811270/_E80iS5TF_yoyAlpr2G-uxtE6bLGSaFevxcUwcoedsif5AwydIbXk6_XtyeK3tH4t2jS"
+}
+
