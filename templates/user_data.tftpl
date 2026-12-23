@@ -10,8 +10,8 @@ if ! grep -q "swapfile" /etc/fstab; then
     echo "/swapfile swap swap defaults 0 0" >> /etc/fstab
 fi
 
-# 2. Install Apache, SSL, OpenSSL, Python 3, curl, and tar
-dnf install -y httpd mod_ssl openssl python3 curl tar
+# 2. Install Apache, SSL, OpenSSL, Python 3, and tar (AL2023 ships curl-minimal)
+dnf install -y httpd mod_ssl openssl python3 tar
 
 # 3. Generate self-signed TLS certificate for HTTPS (Port 443)
 openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
