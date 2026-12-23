@@ -12,7 +12,7 @@ variable "vpc_id" {
 variable "schedule_expression" {
   description = "EventBridge cron or rate expression for automated scans"
   type        = string
-  default     = "rate(1 minute)"
+  default     = "rate(15 minutes)"
 }
 
 variable "lambda_timeout" {

@@ -6,7 +6,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 # Reuses the boto3/botocore stubs and sys.path setup.
-import test_fast_path_containment  # noqa: F401
+import test_fast_path_containment
+from containment import AlertWebhookNotifier
 import healer
 import lambda_function
 from healer import ClientError, WebIngressHealer
@@ -125,6 +126,33 @@ class TestSelfHealingHandler(unittest.TestCase):
             body, ec2 = self._run(permissions, event)
             self.assertEqual(body["healing"], [])
             ec2.authorize_security_group_ingress.assert_not_called()
+
+    @patch("containment.urllib.request.urlopen")
+    def test_self_healing_discord_alert_uses_recovery_wording(self, mock_urlopen):
+        mock_urlopen.return_value = test_fast_path_containment._mock_http_response({})
+        notifier = AlertWebhookNotifier(
+            webhook_url="https://discord.com/api/webhooks/123456/token"
+        )
+        result = notifier.send_alert(
+            sg_id="sg-web",
+            violations=[{"violating_port": 443, "protocol": "tcp", "cidr_range": "0.0.0.0/0"}],
+            containment_result={"status": "HEALED", "containment_ms": 11.4},
+            incident_context={
+                "trigger_source": "CLOUDTRAIL_REALTIME",
+                "event_name": "RevokeSecurityGroupIngress",
+            },
+        )
+        self.assertEqual(result["status"], "ALERT_SENT")
+        req = mock_urlopen.call_args[0][0]
+        sent_body = json.loads(req.data.decode("utf-8"))
+        self.assertIn("[AIOps Self-Healing]", sent_body["content"])
+        embed = sent_body["embeds"][0]
+        self.assertIn("Self-Healing Alert:", embed["title"])
+        self.assertEqual(embed["color"], 0x57F287)
+        field_names = {f["name"] for f in embed["fields"]}
+        self.assertIn("Restored Rule(s)", field_names)
+        self.assertIn("Recovery (ms)", field_names)
+        self.assertNotIn("Exposed Rule(s)", json.dumps(sent_body))
 
 
 if __name__ == "__main__":
