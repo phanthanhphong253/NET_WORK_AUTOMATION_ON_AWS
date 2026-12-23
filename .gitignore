@@ -25,3 +25,8 @@ backup*.tfstate
 *.zip
 __pycache__/
 *.pyc
+
+# 8. Local SQLite portal database
+app/ops.db
+*.db-wal
+*.db-shm
