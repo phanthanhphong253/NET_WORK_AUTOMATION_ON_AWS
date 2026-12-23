@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IT Asset Portal</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="glass-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+            <path d="M8 20h8M12 16v4"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 id="tTitle">Quản Lý Thiết Bị Nội Bộ</h1>
+          <p id="tSub">Cổng Tài Sản IT • HTTPS 443 • SQLite WAL</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="health-pill" id="healthPill" aria-live="polite">
+          <span class="pulse-wrap" aria-hidden="true">
+            <span class="pulse-dot is-checking" id="hDot"></span>
+          </span>
+          <span class="health-state is-checking" id="hState">Đang kiểm tra...</span>
+          <span class="pill-sep sep-md" aria-hidden="true">|</span>
+          <span class="mono pill-meta meta-md" id="hLat">-- ms</span>
+          <span class="pill-sep sep-lg" aria-hidden="true">|</span>
+          <span class="mono pill-meta meta-lg" id="hClock">UTC --:--:--</span>
+          <button type="button" id="probeBtn" class="icon-btn icon-btn-pill focus-ring" aria-label="Làm mới trạng thái và dữ liệu" title="Làm mới trạng thái và dữ liệu">
+            <svg id="probeIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path>
+              <path d="M21 3v5h-5"></path>
+            </svg>
+          </button>
+        </div>
+
+        <button type="button" id="infoToggleBtn" class="hdr-btn focus-ring" aria-expanded="false" aria-controls="infraDrawer">
+          <svg class="icon-info" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          <span id="tInfoBtn" class="hdr-btn-label">AWS &amp; Zero-Trust</span>
+          <svg id="drawerChevron" class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"></path>
+          </svg>
+        </button>
+
+        <button type="button" id="langBtn" class="hdr-btn lang-btn mono focus-ring" aria-label="Chuyển sang tiếng Anh" title="Chuyển sang tiếng Anh">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <section id="infraDrawer" class="drawer-panel" aria-hidden="true">
+      <div class="drawer-inner">
+        <div class="glass-card drawer-card">
+          <div class="drawer-head">
+            <div class="drawer-title-wrap">
+              <div class="drawer-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  <path d="m9 12 2 2 4-4"></path>
+                </svg>
+              </div>
+              <div>
+                <h2 id="tZtHead">Thông tin AWS VPC &amp; Zero-Trust</h2>
+                <p id="tZtSub">Siêu dữ liệu từ /infra.json • Cập nhật qua Terraform user_data</p>
+              </div>
+            </div>
+            <div class="badge-group">
+              <span class="zt-badge zt-ok">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 6 9 17l-5-5"></path>
+                </svg>
+                <span id="badge443">Chỉ mở Port 443</span>
+              </span>
+              <span class="zt-badge zt-warn">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+                <span id="badge22">Khóa Port 22</span>
+              </span>
+              <span class="zt-badge zt-info">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m4 17 6-6-6-6M12 19h8"></path>
+                </svg>
+                <span id="badgeSsm">Quản lý qua SSM</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="infra-grid" id="infraGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="kpiSection" class="kpi-grid" aria-label="Thống kê thiết bị">
+      <button type="button" class="kpi-card glass-card focus-ring active" data-st="">
+        <div class="kpi-top">
+          <span id="kAll" class="kpi-label">Tổng thiết bị</span>
+          <span class="kpi-icon kpi-icon-all" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+              <path d="M8 21h8M12 17v4"></path>
+            </svg>
+          </span>
+        </div>
+        <div class="kpi-bottom">
+          <span id="vTotal" class="kpi-val mono">0</span>
+          <span id="kAllHint" class="kpi-hint hint-muted">Tất cả</span>
+        </div>
+      </button>
+
+      <button type="button" class="kpi-card glass-card focus-ring" data-st="IN_USE">
+        <div class="kpi-top">
+          <span id="kUse" class="kpi-label">Đang sử dụng</span>
+          <span class="kpi-icon kpi-icon-use" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+            </svg>
+          </span>
+        </div>
+        <div class="kpi-bottom">
+          <span id="vUse" class="kpi-val mono val-info">0</span>
+          <span id="kUseHint" class="kpi-hint hint-info">Đã cấp phát</span>
+        </div>
+      </button>
+
+      <button type="button" class="kpi-card glass-card focus-ring" data-st="AVAILABLE">
+        <div class="kpi-top">
+          <span id="kAvail" class="kpi-label">Sẵn sàng</span>
+          <span class="kpi-icon kpi-icon-avail" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="m9 12 2 2 4-4"></path>
+            </svg>
+          </span>
+        </div>
+        <div class="kpi-bottom">
+          <span id="vAvail" class="kpi-val mono val-ok">0</span>
+          <span id="kAvailHint" class="kpi-hint hint-ok">Trong kho</span>
+        </div>
+      </button>
+
+      <button type="button" class="kpi-card glass-card focus-ring" data-st="ATTENTION">
+        <div class="kpi-top">
+          <span id="kMaint" class="kpi-label">Bảo trì / Thanh lý</span>
+          <span class="kpi-icon kpi-icon-maint" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+            </svg>
+          </span>
+        </div>
+        <div class="kpi-bottom">
+          <span id="vMaint" class="kpi-val mono val-warn">0</span>
+          <span id="kMaintHint" class="kpi-hint hint-warn">Cần xử lý</span>
+        </div>
+      </button>
+    </section>
+
+    <section class="glass-card workspace-panel">
+      <div class="toolbar">
+        <div class="search-wrap">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input id="qInput" type="search" class="control-surface search-input" placeholder="Tìm mã tài sản, tên thiết bị, phòng ban, người giữ, vị trí..." aria-label="Tìm kiếm thiết bị">
+        </div>
+
+        <div class="toolbar-controls">
+          <select id="catSel" class="control-surface filter-select" aria-label="Lọc theo loại">
+            <option value="">Tất cả loại</option>
+            <option value="Laptop">Laptop</option>
+            <option value="Workstation">Máy trạm</option>
+            <option value="Network">Thiết bị mạng</option>
+            <option value="Server">Máy chủ</option>
+            <option value="Monitor">Màn hình</option>
+            <option value="Security">Bảo mật</option>
+          </select>
+
+          <select id="stSel" class="control-surface filter-select" aria-label="Lọc theo trạng thái">
+            <option value="">Tất cả trạng thái</option>
+            <option value="IN_USE">Đang sử dụng</option>
+            <option value="AVAILABLE">Sẵn sàng</option>
+            <option value="MAINTENANCE">Bảo trì</option>
+            <option value="RETIRED">Thanh lý</option>
+          </select>
+
+          <button type="button" id="addBtn" class="btn-primary focus-ring">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14"></path>
+            </svg>
+            <span id="tAdd">Thêm thiết bị</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="tbl-wrap">
+        <table class="asset-table">
+          <thead>
+            <tr id="theadRow">
+              <th>Mã</th>
+              <th>Thiết bị</th>
+              <th>Loại</th>
+              <th>Phòng ban</th>
+              <th>Người giữ</th>
+              <th>Trạng thái</th>
+              <th>Vị trí</th>
+              <th>Cập nhật</th>
+              <th class="col-actions">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="table-footer">
+        <span id="rowCount" class="mono">Hiển thị 0 / 0 thiết bị</span>
+        <span id="footerHint">Nhấp thẻ KPI hoặc đổi trạng thái trực tiếp trên từng dòng</span>
+      </div>
+    </section>
+  </main>
+
+  <div id="formModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="formTitle" aria-hidden="true">
+    <form id="deviceForm" class="glass-modal modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="formTitle">Thêm thiết bị mới</h2>
+          <p id="formSub" class="modal-sub">Lưu trực tiếp vào cơ sở dữ liệu SQLite WAL qua HTTPS 443</p>
+        </div>
+        <button type="button" id="closeModalBtn" class="icon-btn icon-btn-modal focus-ring" aria-label="Đóng" title="Đóng">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <input type="hidden" id="fId">
+
+      <div class="form-grid">
+        <div class="field">
+          <label id="lCode" for="fCode">Mã tài sản *</label>
+          <input id="fCode" required maxlength="64" class="control-surface mono" placeholder="IT-009">
+        </div>
+        <div class="field">
+          <label id="lName" for="fName">Tên thiết bị *</label>
+          <input id="fName" required maxlength="160" class="control-surface" placeholder="MacBook Pro 14 M3">
+        </div>
+        <div class="field">
+          <label id="lCat" for="fCat">Loại *</label>
+          <select id="fCat" class="control-surface">
+            <option value="Laptop">Laptop</option>
+            <option value="Workstation">Máy trạm</option>
+            <option value="Network">Thiết bị mạng</option>
+            <option value="Server">Máy chủ</option>
+            <option value="Monitor">Màn hình</option>
+            <option value="Security">Bảo mật</option>
+          </select>
+        </div>
+        <div class="field">
+          <label id="lDept" for="fDept">Phòng ban *</label>
+          <input id="fDept" required maxlength="160" class="control-surface" placeholder="Engineering">
+        </div>
+        <div class="field">
+          <label id="lUser" for="fUser">Người sử dụng</label>
+          <input id="fUser" maxlength="160" class="control-surface" placeholder="Nguyễn Minh Anh">
+        </div>
+        <div class="field">
+          <label id="lStatus" for="fStatus">Trạng thái *</label>
+          <select id="fStatus" class="control-surface">
+            <option value="IN_USE">Đang sử dụng</option>
+            <option value="AVAILABLE">Sẵn sàng</option>
+            <option value="MAINTENANCE">Bảo trì</option>
+            <option value="RETIRED">Thanh lý</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label id="lLoc" for="fLoc">Vị trí</label>
+        <input id="fLoc" maxlength="160" class="control-surface" placeholder="Tầng 3 • Bàn A12">
+      </div>
+
+      <div class="field">
+        <label id="lNotes" for="fNotes">Ghi chú</label>
+        <textarea id="fNotes" rows="2" maxlength="500" class="control-surface" placeholder="Thông tin bổ sung hoặc trạng thái bảo mật..."></textarea>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="tCancel" class="btn-secondary focus-ring">Hủy</button>
+        <button type="submit" id="tSave" class="btn-primary focus-ring">Lưu thiết bị</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="delModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delTitle" aria-hidden="true">
+    <div class="glass-modal modal-card modal-sm">
+      <div class="modal-header">
+        <div class="del-title-wrap">
+          <span class="del-badge-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"></path>
+            </svg>
+          </span>
+          <h2 id="delTitle">Xác nhận xóa</h2>
+        </div>
+        <button type="button" id="closeDelBtn" class="icon-btn icon-btn-modal focus-ring" aria-label="Đóng" title="Đóng">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <p id="delMsg" class="modal-desc"></p>
+      <div class="modal-footer">
+        <button type="button" id="tDelCancel" class="btn-secondary focus-ring">Hủy</button>
+        <button type="button" id="tDelOk" class="btn-danger focus-ring">Xóa thiết bị</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <svg id="toastIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9"></circle>
+      <path d="m9 12 2 2 4-4"></path>
+    </svg>
+    <span id="toastMsg"></span>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
