@@ -20,7 +20,8 @@
       ],
       "Resource": [
         "arn:aws:s3:::terraform-state-network-automation/network-automation/terraform.tfstate",
-        "arn:aws:s3:::terraform-state-network-automation/network-automation/terraform.tfstate.tflock"
+        "arn:aws:s3:::terraform-state-network-automation/network-automation/terraform.tfstate.tflock",
+        "arn:aws:s3:::terraform-state-network-automation/multi-region/*"
       ]
     },
     {
