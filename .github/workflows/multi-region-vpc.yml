@@ -1,0 +1,136 @@
+# ============================================================
+# Multi-Region & Multi-VPC Matrix Workflow
+#
+# Deploys isolated per-region Terraform state files using the
+# reusable modules/vpc module across ap-southeast-1 and ap-northeast-1.
+# Each region provisions 2 VPCs on the same AWS account with FinOps
+# cost toggles disabled ($0/month idle baseline).
+# ============================================================
+
+name: "Multi-Region VPC Matrix"
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "modules/vpc/**"
+      - "environments/multi-region/**"
+      - ".github/workflows/multi-region-vpc.yml"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Terraform action to execute per region"
+        required: true
+        default: "plan"
+        type: choice
+        options:
+          - plan
+          - apply
+          - destroy
+
+jobs:
+  validate-multi-region:
+    name: "Validate Module & Stack (No Backend)"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+    steps:
+      - name: "Checkout Code"
+        uses: actions/checkout@v4
+
+      - name: "Setup Terraform"
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.1"
+          terraform_wrapper: false
+
+      - name: "Terraform Format Check"
+        run: terraform fmt -check -recursive modules/vpc environments/multi-region
+
+      - name: "Terraform Init & Validate"
+        working-directory: environments/multi-region
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate -no-color
+
+  deploy-matrix:
+    name: "Region Matrix (${{ matrix.region }})"
+    runs-on: ubuntu-latest
+    needs: validate-multi-region
+
+    strategy:
+      fail-fast: false
+      matrix:
+        region:
+          - ap-southeast-1
+          - ap-northeast-1
+
+    permissions:
+      id-token: write
+      contents: read
+
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      STATE_KEY: "multi-region/${{ matrix.region }}/terraform.tfstate"
+
+    steps:
+      - name: "Checkout Code"
+        uses: actions/checkout@v4
+
+      - name: "Configure AWS Credentials via OIDC"
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ matrix.region }}
+
+      - name: "Setup Terraform"
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.1"
+          terraform_wrapper: false
+
+      - name: "Terraform Init (Isolated Region State)"
+        working-directory: environments/multi-region
+        run: |
+          terraform init -input=false -reconfigure \
+            -backend-config="key=${STATE_KEY}"
+
+      - name: "Terraform Plan"
+        working-directory: environments/multi-region
+        if: github.event_name == 'pull_request' || github.event.inputs.action == 'plan'
+        run: terraform plan -no-color -input=false -var-file="${{ matrix.region }}.tfvars"
+
+      - name: "Terraform Apply"
+        id: apply
+        working-directory: environments/multi-region
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'apply'
+        run: terraform apply -auto-approve -no-color -input=false -var-file="${{ matrix.region }}.tfvars"
+
+      - name: "Terraform Destroy"
+        working-directory: environments/multi-region
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'destroy'
+        run: terraform destroy -auto-approve -no-color -input=false -var-file="${{ matrix.region }}.tfvars"
+
+      - name: "Write Region Summary"
+        if: always()
+        working-directory: environments/multi-region
+        run: |
+          ACTION="${{ github.event.inputs.action || 'plan' }}"
+          {
+            echo "### Multi-Region VPC Matrix: \`${{ matrix.region }}\`"
+            echo "| Field | Value |"
+            echo "| :--- | :--- |"
+            echo "| Action | \`${ACTION}\` |"
+            echo "| S3 State Key | \`${STATE_KEY}\` |"
+            echo "| Var File | \`environments/multi-region/${{ matrix.region }}.tfvars\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.apply.outcome }}" = "success" ]; then
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            terraform output -json >> "$GITHUB_STEP_SUMMARY" || true
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi

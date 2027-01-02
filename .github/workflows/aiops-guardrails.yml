@@ -5,8 +5,11 @@
 #   - terraform fmt -check -recursive
 #   - terraform init -backend=false & terraform validate
 #   - tflint --recursive
-#   - Python unit tests (AIOps engine & Blast Radius gatekeeper)
+#   - Python unit tests (AIOps engine, self-correct & Blast Radius gatekeeper)
 #   - Trivy IaC config scan (HIGH, CRITICAL)
+#
+# Captures combined diagnostics to tier2_failure.log so downstream
+# AI self-correction on ai-remediation/* PRs can inspect exact errors.
 # ============================================================
 
 name: "AIOps Static Guardrails"
@@ -25,10 +28,16 @@ jobs:
 
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      FAILURE_LOG: tier2_failure.log
 
     steps:
       - name: "Checkout Code"
         uses: actions/checkout@v4
+
+      - name: "Initialize Failure Log"
+        run: |
+          : > "${FAILURE_LOG}"
+          echo "Tier 2 Static Guardrails execution log" >> "${FAILURE_LOG}"
 
       - name: "Setup Terraform"
         uses: hashicorp/setup-terraform@v3
@@ -37,13 +46,22 @@ jobs:
           terraform_wrapper: false
 
       - name: "Terraform Format Check"
-        run: terraform fmt -check -recursive
+        run: |
+          set -o pipefail
+          echo "=== terraform fmt -check -recursive ===" >> "${FAILURE_LOG}"
+          terraform fmt -check -recursive 2>&1 | tee -a "${FAILURE_LOG}"
 
       - name: "Terraform Init (No Backend)"
-        run: terraform init -backend=false -input=false
+        run: |
+          set -o pipefail
+          echo "=== terraform init -backend=false ===" >> "${FAILURE_LOG}"
+          terraform init -backend=false -input=false 2>&1 | tee -a "${FAILURE_LOG}"
 
       - name: "Terraform Validate"
-        run: terraform validate -no-color
+        run: |
+          set -o pipefail
+          echo "=== terraform validate ===" >> "${FAILURE_LOG}"
+          terraform validate -no-color 2>&1 | tee -a "${FAILURE_LOG}"
 
       - name: "Setup TFLint"
         uses: terraform-linters/setup-tflint@v4
@@ -52,8 +70,10 @@ jobs:
 
       - name: "Initialize & Run TFLint"
         run: |
-          tflint --init
-          tflint --config="$(pwd)/.tflint.hcl" --recursive
+          set -o pipefail
+          echo "=== tflint ===" >> "${FAILURE_LOG}"
+          tflint --init 2>&1 | tee -a "${FAILURE_LOG}"
+          tflint --config="$(pwd)/.tflint.hcl" --recursive 2>&1 | tee -a "${FAILURE_LOG}"
 
       - name: "Setup Python 3.11"
         uses: actions/setup-python@v5
@@ -61,7 +81,10 @@ jobs:
           python-version: "3.11"
 
       - name: "Run AIOps & Guardrails Unit Tests"
-        run: python -m unittest discover -s tests -v
+        run: |
+          set -o pipefail
+          echo "=== python unittest ===" >> "${FAILURE_LOG}"
+          python -m unittest discover -s tests -v 2>&1 | tee -a "${FAILURE_LOG}"
 
       - name: "Run Trivy IaC Security Scan (HIGH, CRITICAL)"
         uses: aquasecurity/trivy-action@0.35.0
@@ -69,7 +92,25 @@ jobs:
           scan-type: "config"
           scan-ref: "."
           format: "table"
+          output: "trivy_report.txt"
           exit-code: "1"
           severity: "CRITICAL,HIGH"
           trivyignores: ".trivyignore.yaml"
           hide-progress: true
+
+      - name: "Append Trivy Report on Failure"
+        if: failure()
+        run: |
+          if [ -f "trivy_report.txt" ]; then
+            echo "=== trivy config scan ===" >> "${FAILURE_LOG}"
+            cat trivy_report.txt | tee -a "${FAILURE_LOG}"
+          fi
+
+      - name: "Upload Tier 2 Failure Log"
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tier2-failure-log
+          path: tier2_failure.log
+          retention-days: 3
+          if-no-files-found: ignore
