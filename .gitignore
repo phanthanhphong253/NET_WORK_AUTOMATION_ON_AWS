@@ -3,6 +3,7 @@
 
 # 2. Loại bỏ các file chứa giá trị biến thực tế (Nơi bạn ghi Access Key hoặc IP riêng)
 *.tfvars
+!environments/multi-region/*.tfvars
 terraform.tfvars
 
 # 3. Loại bỏ các file chìa khóa bảo mật

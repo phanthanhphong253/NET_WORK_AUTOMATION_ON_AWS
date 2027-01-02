@@ -4,6 +4,10 @@
 # Tier 2 (Zero-Credential Fail-Fast): ./.github/workflows/aiops-guardrails.yml
 #   - terraform fmt, validate (-backend=false), tflint, unittest, Trivy
 #
+# Bounded AI Self-Correction (ai-remediation/* PRs only):
+#   - Retry up to 2 times using Tier 2 failure logs + Gemini API
+#   - Circuit Breaker after 2 failures: label ai-needs-human + Discord alert
+#
 # Tier 3 (Stateful OIDC + S3 Lock & Blast Radius Gatekeeper):
 #   - terraform init (S3 use_lockfile = true)
 #   - terraform plan -> plan.json
@@ -35,6 +39,173 @@ jobs:
   aiops-guardrails:
     name: "Guardrails - Static & Security"
     uses: ./.github/workflows/aiops-guardrails.yml
+
+  # ===========================================================
+  # JOB 1B: Bounded AI Self-Correction on Tier 2 Failure
+  # ===========================================================
+  aiops-self-correct:
+    name: "AIOps - Self-Correct Tier 2 Failure"
+    runs-on: ubuntu-latest
+    needs: aiops-guardrails
+    if: ${{ failure() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'ai-remediation/') }}
+
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+    steps:
+      - name: "Checkout AI Remediation Branch"
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+          token: ${{ secrets.AIOPS_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: "Download Tier 2 Failure Log"
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: tier2-failure-log
+          path: .
+
+      - name: "Setup Python 3.11"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: "Setup Terraform"
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.1"
+          terraform_wrapper: false
+
+      - name: "Run Bounded Self-Correction"
+        id: self_correct
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HAS_PAT: ${{ secrets.AIOPS_GITHUB_TOKEN != '' }}
+        run: |
+          python .github/scripts/aiops_self_correct.py \
+            --target-file security.tf \
+            --error-log tier2_failure.log \
+            --branch "${HEAD_REF}" \
+            --max-retries 2 \
+            --pr-number "${PR_NUMBER}" \
+            --pr-url "${PR_URL}" \
+            --output-json self_correct_result.json
+          python - <<'PY'
+          import json, os, uuid
+          with open("self_correct_result.json", encoding="utf-8") as fh:
+              data = json.load(fh)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              for key in ("action", "commit_message", "attempt"):
+                  delim = f"EOF_{uuid.uuid4().hex}"
+                  out.write(f"{key}<<{delim}\n{data[key]}\n{delim}\n")
+          PY
+
+      - name: "Format & Commit Auto-Correction"
+        id: commit_patch
+        if: steps.self_correct.outputs.action == 'PATCHED'
+        env:
+          COMMIT_MESSAGE: ${{ steps.self_correct.outputs.commit_message }}
+        run: |
+          terraform fmt security.tf
+          git config user.name "aiops-bot"
+          git config user.email "aiops-bot@users.noreply.github.com"
+          git add security.tf
+          if git diff --cached --quiet; then
+            echo "pushed=false" >> "${GITHUB_OUTPUT}"
+            echo "No staged changes after terraform fmt."
+          else
+            git commit -m "${COMMIT_MESSAGE}"
+            echo "pushed=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: "Post Retry Status Comment"
+        if: steps.self_correct.outputs.action == 'PATCHED' && steps.commit_patch.outputs.pushed == 'true'
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const result = JSON.parse(fs.readFileSync('self_correct_result.json', 'utf8'));
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: result.comment_markdown
+            });
+
+      - name: "Push Auto-Correction"
+        if: steps.self_correct.outputs.action == 'PATCHED' && steps.commit_patch.outputs.pushed == 'true'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          git push origin "HEAD:${HEAD_REF}"
+
+      - name: "Escalate to Admin (Label, Comment & Fail)"
+        if: steps.self_correct.outputs.action == 'ESCALATE' || (steps.self_correct.outputs.action == 'PATCHED' && steps.commit_patch.outputs.pushed != 'true')
+        env:
+          ACTION: ${{ steps.self_correct.outputs.action }}
+          PUSHED: ${{ steps.commit_patch.outputs.pushed }}
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const result = JSON.parse(fs.readFileSync('self_correct_result.json', 'utf8'));
+            const isNoOpAfterFmt = process.env.ACTION === 'PATCHED' && process.env.PUSHED !== 'true';
+            const reason = isNoOpAfterFmt
+              ? 'No staged changes remained after terraform fmt; patch was not pushed.'
+              : result.reason;
+            const body = isNoOpAfterFmt
+              ? [
+                  '### AIOps Circuit Breaker Activated — Manual Review Required',
+                  '',
+                  `- **Reason:** ${reason}`,
+                  '- **Label Applied:** `ai-needs-human`',
+                  '',
+                  '> No commit was pushed to the PR branch. Please inspect the Tier 2 failure logs and apply a manual fix.'
+                ].join('\n')
+              : result.comment_markdown;
+            const labelName = 'ai-needs-human';
+            try {
+              await github.rest.issues.getLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: labelName
+              });
+            } catch (err) {
+              if (err.status !== 404) throw err;
+              await github.rest.issues.createLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: labelName,
+                color: 'D93F0B',
+                description: 'AI self-correction stopped after retry limit; manual Admin review required.'
+              });
+            }
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              labels: [labelName]
+            });
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body
+            });
+            core.setFailed(`AI self-correction escalated: ${reason}`);
 
   # ===========================================================
   # JOB 2 (Lớp 3): Stateful OIDC Plan & Blast Radius Gatekeeper
